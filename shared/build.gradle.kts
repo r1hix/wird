@@ -29,11 +29,18 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(libs.adhan2)
+            implementation(libs.kotlinx.coroutines.core)
+            implementation(libs.kotlinx.datetime)
             implementation(libs.multiplatform.settings.no.arg)
             implementation(libs.okio)
             implementation(libs.ktor.client.core)
             implementation(libs.room3.runtime)
             implementation(libs.sqlite.bundled)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.multiplatform.settings.test)
         }
     }
 }
@@ -67,4 +74,9 @@ dependencies {
     add("kspAndroid", libs.room3.compiler)
     add("kspIosArm64", libs.room3.compiler)
     add("kspIosSimulatorArm64", libs.room3.compiler)
+}
+
+// adhan2-jvm is compiled for Java 21, so JVM host tests (Android unit tests) must run on JDK 21+.
+tasks.withType<Test>().configureEach {
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
 }
