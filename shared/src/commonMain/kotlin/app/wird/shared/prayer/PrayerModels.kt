@@ -1,0 +1,64 @@
+package app.wird.shared.prayer
+
+/** Calculation method. Default is [KARACHI]. */
+enum class PrayerMethod { KARACHI, MWL, ISNA, UMM_AL_QURA, DUBAI, EGYPTIAN }
+
+/** Asr shadow-length convention. */
+enum class AsrMadhab { HANAFI, SHAFI }
+
+/** The six timeline entries shown on the prayer screen. */
+enum class PrayerName { FAJR, SUNRISE, DHUHR, ASR, MAGHRIB, ISHA }
+
+/** User-configurable prayer inputs, persisted by [PrayerSettingsRepository]. */
+data class PrayerSettings(
+    val latitude: Double,
+    val longitude: Double,
+    val cityName: String,
+    val method: PrayerMethod,
+    val madhab: AsrMadhab,
+    /** True until the user (or location services) supplies real coordinates. */
+    val isDefaultLocation: Boolean,
+)
+
+/** A single prayer time as an absolute instant (UTC epoch milliseconds). */
+data class PrayerTime(
+    val name: PrayerName,
+    val epochMillis: Long,
+)
+
+/** The full schedule for one local calendar day. */
+data class PrayerSchedule(
+    /** Local date, ISO-8601 (`yyyy-MM-dd`). */
+    val date: String,
+    /** Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha in chronological order. */
+    val times: List<PrayerTime>,
+    /** Start of the last third of the night (Sunnah time for Tahajjud/Witr). */
+    val lastThirdOfNightEpochMillis: Long,
+) {
+    fun timeOf(name: PrayerName): Long = times.first { it.name == name }.epochMillis
+}
+
+/**
+ * Everything a UI, widget or Live Activity needs at a given instant.
+ * Immutable so it is safe to hand across the Kotlin/Swift boundary.
+ */
+data class PrayerSnapshot(
+    val nowEpochMillis: Long,
+    val schedule: PrayerSchedule,
+    /** Prayer that is currently in progress, or `null` (before Fajr, or between Sunrise and Dhuhr). */
+    val currentPrayer: PrayerName?,
+    /** Next obligatory prayer (Sunrise is not a prayer, so it is skipped). */
+    val nextPrayer: PrayerName,
+    val nextPrayerEpochMillis: Long,
+    /** True when [nextPrayer] is tomorrow's Fajr (after Isha). */
+    val isNextPrayerTomorrow: Boolean,
+    val remainingMillis: Long,
+    /** Qibla bearing from true north, in `[0.0, 360.0)`. */
+    val qiblaBearing: Double,
+)
+
+/** State rendered by the native UIs. */
+data class PrayerUiState(
+    val settings: PrayerSettings,
+    val snapshot: PrayerSnapshot,
+)
