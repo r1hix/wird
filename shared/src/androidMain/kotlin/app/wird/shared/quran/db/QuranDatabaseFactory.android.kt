@@ -3,6 +3,8 @@ package app.wird.shared.quran.db
 import android.content.Context
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import app.wird.shared.quran.QuranRepository
+import app.wird.shared.quran.QuranViewModel
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 
@@ -33,4 +35,10 @@ fun createQuranDatabase(context: Context): QuranDatabase {
         .setDriver(BundledSQLiteDriver())
         .setQueryCoroutineContext(Dispatchers.IO)
         .build()
+}
+
+/** Convenience factory keeping Room 3 encapsulated inside `:shared`. */
+fun createQuranViewModel(context: Context): QuranViewModel {
+    val database = createQuranDatabase(context)
+    return QuranViewModel(repository = QuranRepository(database.quranDao()))
 }
