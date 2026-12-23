@@ -22,6 +22,9 @@ android {
     buildFeatures {
         compose = true
     }
+    sourceSets {
+        getByName("main").assets.srcDir("../shared/src/commonMain/resources")
+    }
 }
 
 kotlin {
