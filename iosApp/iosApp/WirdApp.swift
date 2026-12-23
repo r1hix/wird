@@ -2,11 +2,12 @@ import SwiftUI
 
 @main
 struct WirdApp: App {
-    @State private var store = PrayerStore()
+    @State private var prayerStore = PrayerStore()
+    @State private var quranStore = QuranStore()
 
     var body: some Scene {
         WindowGroup {
-            ContentView(store: store)
+            ContentView(prayerStore: prayerStore, quranStore: quranStore)
         }
     }
 }

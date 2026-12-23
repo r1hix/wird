@@ -32,6 +32,12 @@ targets:
     platform: iOS
     sources:
       - path: iosApp
+      - path: ../shared/src/commonMain/resources/quran.db
+        buildPhase: resources
+      - path: ../shared/src/commonMain/resources/fonts/Uthmani.ttf
+        buildPhase: resources
+      - path: ../shared/src/commonMain/resources/fonts/IndoPak.ttf
+        buildPhase: resources
     info:
       path: iosApp/Info.plist
       properties:
@@ -39,6 +45,9 @@ targets:
         UILaunchScreen: {}
         NSSupportsLiveActivities: true
         NSLocationWhenInUseUsageDescription: Wird uses your location once, on request, to calculate local prayer times and the Qibla direction. It never leaves your device.
+        UIAppFonts:
+          - Uthmani.ttf
+          - IndoPak.ttf
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
     settings:
