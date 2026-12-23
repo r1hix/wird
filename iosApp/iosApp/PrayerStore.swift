@@ -16,7 +16,7 @@ final class PrayerStore {
     private var observation: Task<Void, Never>?
 
     init() {
-        let viewModel = PrayerViewModel(repository: PrayerSettingsRepository())
+        let viewModel = PrayerViewModel()
         self.viewModel = viewModel
         self.state = viewModel.uiState.value
         location.onHeading = { [weak self] value in self?.heading = value }
