@@ -34,6 +34,7 @@ private extension PrayerMethod {
         case .ummAlQura: "Umm al-Qura"
         case .dubai: "Dubai"
         case .egyptian: "Egyptian"
+        case .jaafri: "Jaafri (Twelver)"
         }
     }
 }
@@ -201,7 +202,7 @@ private struct MethodSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 title("Calculation method")
                 ForEach(
-                    [PrayerMethod.karachi, .mwl, .isna, .ummAlQura, .dubai, .egyptian],
+                    [PrayerMethod.karachi, .mwl, .isna, .ummAlQura, .dubai, .egyptian, .jaafri],
                     id: \.self
                 ) { method in
                     option(method.title, selected: method == settings.method) { store.setMethod(method) }
@@ -209,6 +210,13 @@ private struct MethodSheet: View {
                 title("Asr (madhab)").padding(.top, 12)
                 ForEach([AsrMadhab.hanafi, .shafi], id: \.self) { madhab in
                     option(madhab.title, selected: madhab == settings.madhab) { store.setMadhab(madhab) }
+                }
+                if settings.method == .jaafri {
+                    Text("Jaafri (Twelver): 16° Fajr · 4° Maghrib · 14° Isha (Leva Institute, Qom). Asr typically uses Shafi'i.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color("SecondaryText"))
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 8)
                 }
             }
             .padding(.vertical, 20)

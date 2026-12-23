@@ -82,6 +82,7 @@ private fun PrayerMethod.title(): String = when (this) {
     PrayerMethod.UMM_AL_QURA -> "Umm al-Qura"
     PrayerMethod.DUBAI -> "Dubai"
     PrayerMethod.EGYPTIAN -> "Egyptian"
+    PrayerMethod.JAAFRI -> "Jaafri (Twelver)"
 }
 
 private fun AsrMadhab.title(): String = when (this) {
@@ -348,6 +349,14 @@ private fun MethodSheet(state: PrayerUiState, viewModel: PrayerViewModel) {
         SheetTitle("Asr (madhab)")
         AsrMadhab.entries.forEach {
             OptionRow(it.title(), it == state.settings.madhab) { viewModel.setMadhab(it) }
+        }
+        if (state.settings.method == PrayerMethod.JAAFRI) {
+            Text(
+                text = "Jaafri (Twelver): 16° Fajr · 4° Maghrib · 14° Isha (Leva Institute, Qom). Asr typically uses Shafi'i.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+            )
         }
     }
 }

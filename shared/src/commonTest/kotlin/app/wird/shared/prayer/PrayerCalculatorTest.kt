@@ -127,4 +127,60 @@ class PrayerCalculatorTest {
         assertEquals(snapshot(now), snapshot(now))
         assertNotNull(snapshot(now).schedule.times.firstOrNull())
     }
+
+    @Test
+    fun jaafriUsesLevaInstituteAnglesWithPostSunsetMaghrib() {
+        val karachi = PrayerCalculator.scheduleFor(date, lat, lon, PrayerMethod.KARACHI, AsrMadhab.SHAFI)
+        val jaafri = PrayerCalculator.scheduleFor(date, lat, lon, PrayerMethod.JAAFRI, AsrMadhab.SHAFI)
+
+        // Chronological order preserved.
+        assertEquals(jaafri.times.sortedBy { it.epochMillis }, jaafri.times)
+
+        // Fajr 16° is later than Karachi 18°.
+        assertTrue(jaafri.timeOf(PrayerName.FAJR) > karachi.timeOf(PrayerName.FAJR))
+        // Sunrise and Dhuhr match (same astronomical event + 1-min safety adjustment).
+        assertEquals(karachi.timeOf(PrayerName.SUNRISE), jaafri.timeOf(PrayerName.SUNRISE))
+        assertEquals(karachi.timeOf(PrayerName.DHUHR), jaafri.timeOf(PrayerName.DHUHR))
+        // Asr respects passed madhab.
+        assertEquals(karachi.timeOf(PrayerName.ASR), jaafri.timeOf(PrayerName.ASR))
+        // Maghrib is at 4° below the horizon: roughly 15–25 minutes after sunset (Karachi Maghrib).
+        val maghribDiffMin = (jaafri.timeOf(PrayerName.MAGHRIB) - karachi.timeOf(PrayerName.MAGHRIB)) / 60_000L
+        assertTrue(maghribDiffMin in 12..30, "Expected Jaafri Maghrib 12–30m after sunset, got ${maghribDiffMin}m")
+        // Isha 14° is earlier than Karachi 18°, and strictly after Maghrib.
+        assertTrue(jaafri.timeOf(PrayerName.ISHA) < karachi.timeOf(PrayerName.ISHA))
+        assertTrue(jaafri.timeOf(PrayerName.ISHA) > jaafri.timeOf(PrayerName.MAGHRIB))
+
+        // Last third of the night lies between Isha and tomorrow's Fajr and matches 2/3 of Jaafri night.
+        val tomorrowJaafri = PrayerCalculator.scheduleFor(
+            LocalDate(2026, 12, 6), lat, lon, PrayerMethod.JAAFRI, AsrMadhab.SHAFI,
+        )
+        assertTrue(jaafri.lastThirdOfNightEpochMillis > jaafri.timeOf(PrayerName.ISHA))
+        assertTrue(jaafri.lastThirdOfNightEpochMillis < tomorrowJaafri.timeOf(PrayerName.FAJR))
+        val expectedLastThird = jaafri.timeOf(PrayerName.MAGHRIB) +
+            ((tomorrowJaafri.timeOf(PrayerName.FAJR) - jaafri.timeOf(PrayerName.MAGHRIB)) * 2.0 / 3.0).toLong()
+        assertTrue(
+            kotlin.math.abs(jaafri.lastThirdOfNightEpochMillis - expectedLastThird) <= 60_000L,
+            "lastThird must be within 1 minute of 2/3 between Jaafri Maghrib and tomorrow Fajr",
+        )
+    }
+
+    @Test
+    fun jaafriHandlesUtcMidnightWrapAndHighLatitudes() {
+        // New York in June: sunset & Maghrib occur after 00:00 UTC the next calendar day.
+        val nycSummer = PrayerCalculator.scheduleFor(
+            LocalDate(2026, 6, 21), 40.7128, -74.0060, PrayerMethod.JAAFRI, AsrMadhab.SHAFI,
+        )
+        assertEquals(nycSummer.times.sortedBy { it.epochMillis }, nycSummer.times)
+        val nycKarachi = PrayerCalculator.scheduleFor(
+            LocalDate(2026, 6, 21), 40.7128, -74.0060, PrayerMethod.KARACHI, AsrMadhab.SHAFI,
+        )
+        val nycMaghribDiffMin = (nycSummer.timeOf(PrayerName.MAGHRIB) - nycKarachi.timeOf(PrayerName.MAGHRIB)) / 60_000L
+        assertTrue(nycMaghribDiffMin in 15..40, "Expected NYC Jaafri Maghrib 15–40m after sunset, got ${nycMaghribDiffMin}m")
+
+        // Reykjavik in summer (sun sets, but deep twilight never occurs): must stay chronological.
+        val highLat = PrayerCalculator.scheduleFor(
+            LocalDate(2026, 6, 21), 64.1466, -21.9426, PrayerMethod.JAAFRI, AsrMadhab.SHAFI,
+        )
+        assertEquals(highLat.times.sortedBy { it.epochMillis }, highLat.times)
+    }
 }

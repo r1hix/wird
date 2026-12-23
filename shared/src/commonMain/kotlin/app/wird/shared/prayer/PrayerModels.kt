@@ -1,7 +1,11 @@
 package app.wird.shared.prayer
 
-/** Calculation method. Default is [KARACHI]. */
-enum class PrayerMethod { KARACHI, MWL, ISNA, UMM_AL_QURA, DUBAI, EGYPTIAN }
+/**
+ * Calculation method. Default is [KARACHI].
+ * [JAAFRI] follows the Twelver / Shia Ithna-Ashari convention (Leva Institute, Qom:
+ * 16° Fajr, 4° Maghrib, 14° Isha).
+ */
+enum class PrayerMethod { KARACHI, MWL, ISNA, UMM_AL_QURA, DUBAI, EGYPTIAN, JAAFRI }
 
 /** Asr shadow-length convention. */
 enum class AsrMadhab { HANAFI, SHAFI }
