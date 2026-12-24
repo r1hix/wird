@@ -42,8 +42,19 @@ data class PrayerSchedule(
     fun timeOf(name: PrayerName): Long = times.first { it.name == name }.epochMillis
 }
 
+/** Six time-of-day sky states for the mosque arch illustration. */
+enum class SkyPhase {
+    FAJR_TO_SUNRISE,
+    SUNRISE_TO_ASR,
+    ASR_TO_MAGHRIB,
+    MAGHRIB_TO_ISHA,
+    ISHA_TO_LAST_THIRD,
+    LAST_THIRD_TO_FAJR,
+}
+
 /**
- * Current position within the active day/night interval for the hero progress bar.
+ * Current position within the active day/night interval for the hero progress bar
+ * and the six-state sky illustration.
  */
 data class PrayerProgress(
     val startName: PrayerName,
@@ -52,6 +63,10 @@ data class PrayerProgress(
     val endEpochMillis: Long,
     /** Clamped progress fraction in `[0.0, 1.0]`. */
     val fraction: Double,
+    /** Current visual sky phase across the six periods of the day. */
+    val skyPhase: SkyPhase,
+    /** Clamped progress fraction in `[0.0, 1.0]` within [skyPhase]. */
+    val skyProgress: Double,
     /** Active night's last-third start instant when in the Isha→Fajr night window; otherwise `null`. */
     val lastThirdEpochMillis: Long? = null,
     /** True when the current instant is at or past [lastThirdEpochMillis]. */

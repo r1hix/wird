@@ -104,16 +104,26 @@ class PrayerStateTest {
         assertEquals(PrayerName.FAJR, preFajrSnap.progress.endName)
         assertEquals(yesterday.lastThirdOfNightEpochMillis, preFajrSnap.progress.lastThirdEpochMillis)
         assertTrue(preFajrSnap.progress.isInLastThird)
+        assertEquals(SkyPhase.LAST_THIRD_TO_FAJR, preFajrSnap.progress.skyPhase)
         assertTrue(preFajrSnap.progress.fraction in 0.0..1.0)
+        assertTrue(preFajrSnap.progress.skyProgress in 0.0..1.0)
 
         // Midpoint of Dhuhr -> Asr
         val midDhuhr = (today.timeOf(PrayerName.DHUHR) + today.timeOf(PrayerName.ASR)) / 2L
         val dhuhrSnap = PrayerCalculator.getSnapshot(lat, lon, method, madhab, midDhuhr, zoneId)
         assertEquals(PrayerName.DHUHR, dhuhrSnap.progress.startName)
         assertEquals(PrayerName.ASR, dhuhrSnap.progress.endName)
+        assertEquals(SkyPhase.SUNRISE_TO_ASR, dhuhrSnap.progress.skyPhase)
         assertEquals(null, dhuhrSnap.progress.lastThirdEpochMillis)
         assertEquals(false, dhuhrSnap.progress.isInLastThird)
         assertTrue(kotlin.math.abs(dhuhrSnap.progress.fraction - 0.5) < 0.01)
+        assertTrue(dhuhrSnap.progress.skyProgress > 0.5 && dhuhrSnap.progress.skyProgress < 1.0)
+
+        // Morning gap (Sunrise -> Dhuhr) shares SUNRISE_TO_ASR sky phase
+        val morningMid = (today.timeOf(PrayerName.SUNRISE) + today.timeOf(PrayerName.DHUHR)) / 2L
+        val morningSnap = PrayerCalculator.getSnapshot(lat, lon, method, madhab, morningMid, zoneId)
+        assertEquals(SkyPhase.SUNRISE_TO_ASR, morningSnap.progress.skyPhase)
+        assertTrue(morningSnap.progress.skyProgress in 0.0..0.6)
 
         // Fajr -> Sunrise
         val fajrSnap = PrayerCalculator.getSnapshot(
@@ -121,6 +131,19 @@ class PrayerStateTest {
         )
         assertEquals(PrayerName.FAJR, fajrSnap.progress.startName)
         assertEquals(PrayerName.SUNRISE, fajrSnap.progress.endName)
+        assertEquals(SkyPhase.FAJR_TO_SUNRISE, fajrSnap.progress.skyPhase)
+
+        // Asr -> Maghrib
+        val asrSnap = PrayerCalculator.getSnapshot(
+            lat, lon, method, madhab, today.timeOf(PrayerName.ASR) + 60_000L, zoneId,
+        )
+        assertEquals(SkyPhase.ASR_TO_MAGHRIB, asrSnap.progress.skyPhase)
+
+        // Maghrib -> Isha
+        val maghribSnap = PrayerCalculator.getSnapshot(
+            lat, lon, method, madhab, today.timeOf(PrayerName.MAGHRIB) + 60_000L, zoneId,
+        )
+        assertEquals(SkyPhase.MAGHRIB_TO_ISHA, maghribSnap.progress.skyPhase)
 
         // Post-Isha rollover uses tonight's last third
         val postIshaSnap = PrayerCalculator.getSnapshot(
@@ -128,8 +151,16 @@ class PrayerStateTest {
         )
         assertEquals(PrayerName.ISHA, postIshaSnap.progress.startName)
         assertEquals(PrayerName.FAJR, postIshaSnap.progress.endName)
+        assertEquals(SkyPhase.ISHA_TO_LAST_THIRD, postIshaSnap.progress.skyPhase)
         assertEquals(today.lastThirdOfNightEpochMillis, postIshaSnap.progress.lastThirdEpochMillis)
         assertEquals(false, postIshaSnap.progress.isInLastThird)
         assertTrue(postIshaSnap.isNextPrayerTomorrow)
+
+        // Pre-Fajr before yesterday's last third is also ISHA_TO_LAST_THIRD
+        val earlyNightSnap = PrayerCalculator.getSnapshot(
+            lat, lon, method, madhab, yesterday.lastThirdOfNightEpochMillis - 60_000L, zoneId,
+        )
+        assertEquals(SkyPhase.ISHA_TO_LAST_THIRD, earlyNightSnap.progress.skyPhase)
+        assertEquals(false, earlyNightSnap.progress.isInLastThird)
     }
 }
