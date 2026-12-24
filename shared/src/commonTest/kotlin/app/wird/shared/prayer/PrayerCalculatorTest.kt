@@ -183,4 +183,32 @@ class PrayerCalculatorTest {
         )
         assertEquals(highLat.times.sortedBy { it.epochMillis }, highLat.times)
     }
+
+    @Test
+    fun nextScheduleEventIncludesSunriseAndRollsOverAfterIsha() {
+        val s = schedule()
+        fun event(now: Long) =
+            PrayerCalculator.nextScheduleEvent(lat, lon, PrayerMethod.KARACHI, AsrMadhab.HANAFI, now, zoneId)
+
+        val beforeFajr = event(s.timeOf(PrayerName.FAJR) - 60_000)
+        assertEquals(PrayerName.FAJR, beforeFajr.name)
+        assertFalse(beforeFajr.isTomorrow)
+
+        val afterFajr = event(s.timeOf(PrayerName.FAJR) + 60_000)
+        assertEquals(PrayerName.SUNRISE, afterFajr.name)
+        assertEquals(s.timeOf(PrayerName.SUNRISE), afterFajr.epochMillis)
+        assertFalse(afterFajr.isTomorrow)
+
+        val afterSunrise = event(s.timeOf(PrayerName.SUNRISE) + 60_000)
+        assertEquals(PrayerName.DHUHR, afterSunrise.name)
+        assertFalse(afterSunrise.isTomorrow)
+
+        val afterIsha = event(s.timeOf(PrayerName.ISHA) + 60_000)
+        val tomorrow = PrayerCalculator.scheduleFor(
+            LocalDate(2026, 12, 6), lat, lon, PrayerMethod.KARACHI, AsrMadhab.HANAFI,
+        )
+        assertEquals(PrayerName.FAJR, afterIsha.name)
+        assertTrue(afterIsha.isTomorrow)
+        assertEquals(tomorrow.timeOf(PrayerName.FAJR), afterIsha.epochMillis)
+    }
 }

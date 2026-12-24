@@ -12,7 +12,7 @@ settings:
     GENERATE_INFOPLIST_FILE: NO
     CODE_SIGN_STYLE: Automatic
     CODE_SIGNING_ALLOWED: YES
-    DEVELOPMENT_TEAM: G4QJHGJ5SD
+    DEVELOPMENT_TEAM: MZJR3D5A97
     SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
     # Kotlin/Native frameworks are built for arm64 only (no x64 simulator slice).
     EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
@@ -32,6 +32,7 @@ targets:
     platform: iOS
     sources:
       - path: iosApp
+      - path: Shared
       - path: ../shared/src/commonMain/resources/quran.db
         buildPhase: resources
       - path: ../shared/src/commonMain/resources/fonts/Uthmani.ttf
@@ -43,18 +44,22 @@ targets:
       properties:
         CFBundleDisplayName: Wird
         UILaunchScreen: {}
-        NSSupportsLiveActivities: true
         UIBackgroundModes:
           - audio
         NSLocationWhenInUseUsageDescription: Wird uses your location once, on request, to calculate local prayer times and the Qibla direction. It never leaves your device.
         UIAppFonts:
           - Uthmani.ttf
           - IndoPak.ttf
+        CFBundleURLTypes:
+          - CFBundleURLName: app.wird.ios
+            CFBundleURLSchemes:
+              - wird
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.wird.ios
+        CODE_SIGN_ENTITLEMENTS: iosApp/iosApp.entitlements
     dependencies:
       - target: SharedFramework
         link: false
@@ -68,15 +73,24 @@ targets:
     platform: iOS
     sources:
       - path: WirdWidgets
+      - path: Shared
+      - path: ../shared/src/commonMain/resources/fonts/Uthmani.ttf
+        buildPhase: resources
+      - path: ../shared/src/commonMain/resources/fonts/IndoPak.ttf
+        buildPhase: resources
     info:
       path: WirdWidgets/Info.plist
       properties:
         CFBundleDisplayName: Wird Widgets
+        UIAppFonts:
+          - Uthmani.ttf
+          - IndoPak.ttf
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.wird.ios.widgets
+        CODE_SIGN_ENTITLEMENTS: WirdWidgets/WirdWidgets.entitlements
     dependencies:
       - target: SharedFramework
         link: false
@@ -85,7 +99,6 @@ targets:
         link: true
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
-      - sdk: ActivityKit.framework
 schemes:
   iosApp:
     build:

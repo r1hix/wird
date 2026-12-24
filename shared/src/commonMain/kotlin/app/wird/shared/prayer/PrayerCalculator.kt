@@ -120,6 +120,43 @@ object PrayerCalculator {
         )
     }
 
+    /**
+     * Resolves the next entry on the full timeline including [PrayerName.SUNRISE].
+     * After Isha, rolls over to tomorrow's Fajr with [UpcomingPrayerEvent.isTomorrow] set to `true`.
+     */
+    fun nextScheduleEvent(
+        latitude: Double,
+        longitude: Double,
+        method: PrayerMethod,
+        madhab: AsrMadhab,
+        nowEpochMillis: Long,
+        timeZoneId: String,
+    ): UpcomingPrayerEvent {
+        val zone = TimeZone.of(timeZoneId)
+        val today = Instant.fromEpochMilliseconds(nowEpochMillis).toLocalDateTime(zone).date
+        val todaySchedule = scheduleFor(today, latitude, longitude, method, madhab)
+        val upcoming = todaySchedule.times.firstOrNull { it.epochMillis > nowEpochMillis }
+        return if (upcoming != null) {
+            UpcomingPrayerEvent(
+                name = upcoming.name,
+                epochMillis = upcoming.epochMillis,
+                isTomorrow = false,
+                schedule = todaySchedule,
+            )
+        } else {
+            val tomorrowSchedule = scheduleFor(
+                today.plus(1, DateTimeUnit.DAY), latitude, longitude, method, madhab,
+            )
+            val fajr = tomorrowSchedule.times.first { it.name == PrayerName.FAJR }
+            UpcomingPrayerEvent(
+                name = fajr.name,
+                epochMillis = fajr.epochMillis,
+                isTomorrow = true,
+                schedule = tomorrowSchedule,
+            )
+        }
+    }
+
     private fun currentPrayer(schedule: PrayerSchedule, now: Long): PrayerName? {
         val last = NEXT_PRAYER_ORDER.lastOrNull { schedule.timeOf(it) <= now } ?: return null
         // Fajr's window closes at sunrise; the gap until Dhuhr belongs to no prayer.

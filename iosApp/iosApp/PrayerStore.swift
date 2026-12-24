@@ -2,6 +2,7 @@ import CoreLocation
 import Observation
 import Shared
 import SwiftUI
+import WidgetKit
 
 /// Bridges the shared `PrayerViewModel` to SwiftUI. Renders `uiState`; forwards actions.
 @MainActor
@@ -14,17 +15,34 @@ final class PrayerStore {
     private let viewModel: PrayerViewModel
     private let location = LocationService()
     private var observation: Task<Void, Never>?
+    private var lastSyncedWidgetSettings: WidgetPrayerSettings?
 
     init() {
         let viewModel = PrayerViewModel()
         self.viewModel = viewModel
         self.state = viewModel.uiState.value
+        syncWidgetSettings(viewModel.uiState.value.settings)
         location.onHeading = { [weak self] value in self?.heading = value }
         observation = Task { [weak self] in
             for await next in viewModel.uiState {
                 self?.state = next
+                self?.syncWidgetSettings(next.settings)
             }
         }
+    }
+
+    private func syncWidgetSettings(_ settings: PrayerSettings) {
+        let payload = WidgetPrayerSettings(
+            latitude: settings.latitude,
+            longitude: settings.longitude,
+            cityName: settings.cityName,
+            methodName: settings.method.name,
+            madhabName: settings.madhab.name
+        )
+        guard payload != lastSyncedWidgetSettings else { return }
+        lastSyncedWidgetSettings = payload
+        payload.save()
+        WidgetCenter.shared.reloadTimelines(ofKind: WirdAppGroup.nextPrayerWidgetKind)
     }
 
     func refreshLocation() {

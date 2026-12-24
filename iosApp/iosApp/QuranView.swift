@@ -34,16 +34,6 @@ private func tajweedAttributedString(ayah: Ayah, dark: Bool, fallback: Color) ->
     return result
 }
 
-private extension Color {
-    init(hex: UInt32) {
-        self.init(
-            red: Double((hex >> 16) & 0xFF) / 255.0,
-            green: Double((hex >> 8) & 0xFF) / 255.0,
-            blue: Double(hex & 0xFF) / 255.0
-        )
-    }
-}
-
 struct QuranView: View {
     let store: QuranStore
     let audioStore: AudioStore
@@ -55,39 +45,18 @@ struct QuranView: View {
     private var isDark: Bool { colorScheme == .dark }
 
     var body: some View {
-        ZStack {
-            Color("Background").ignoresSafeArea()
-            if let reader = store.state.reader {
-                QuranReaderView(
-                    reader: reader,
-                    settings: store.state.settings,
-                    audioState: audioStore.state,
-                    bookmarkedIds: store.state.bookmarkedAyahIds,
-                    isDark: isDark,
-                    onBack: store.closeReader,
-                    onDisplay: { showDisplay = true },
-                    onPlaySurah: {
-                        if audioStore.state.isActive && audioStore.state.currentSurahId?.int32Value == reader.surah.id {
-                            audioStore.togglePlayPause()
-                        } else {
-                            audioStore.playSurah(reader.surah, startAyah: 1)
-                        }
-                    },
-                    onToggleBookmark: store.toggleBookmark,
-                    onPlayAyah: { ayah in
-                        store.markLastRead(surahId: reader.surah.id, ayahNumber: ayah.ayahNumber)
-                        if audioStore.state.isActive &&
-                            audioStore.state.currentSurahId?.int32Value == reader.surah.id &&
-                            audioStore.state.currentAyahNumber?.int32Value == ayah.ayahNumber
-                        {
-                            audioStore.togglePlayPause()
-                        } else {
-                            audioStore.playSurah(reader.surah, startAyah: ayah.ayahNumber)
-                        }
-                    },
-                    onAdjacentSurah: store.openAdjacentSurah
-                )
-            } else {
+        let readerBinding = Binding<Bool>(
+            get: { store.state.reader != nil },
+            set: { isPresented in
+                if !isPresented && store.state.reader != nil {
+                    store.closeReader()
+                }
+            }
+        )
+
+        NavigationStack {
+            ZStack {
+                Color("Background").ignoresSafeArea()
                 QuranIndexView(
                     state: store.state,
                     onSelectTab: store.selectTab,
@@ -96,6 +65,39 @@ struct QuranView: View {
                     onRemoveBookmark: { id in store.removeBookmark(ayahId: id) },
                     onOpenSearch: { showSearch = true }
                 )
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: readerBinding) {
+                if let reader = store.state.reader {
+                    QuranReaderView(
+                        reader: reader,
+                        settings: store.state.settings,
+                        audioState: audioStore.state,
+                        bookmarkedIds: store.state.bookmarkedAyahIds,
+                        isDark: isDark,
+                        onDisplay: { showDisplay = true },
+                        onPlaySurah: {
+                            if audioStore.state.isActive && audioStore.state.currentSurahId?.int32Value == reader.surah.id {
+                                audioStore.togglePlayPause()
+                            } else {
+                                audioStore.playSurah(reader.surah, startAyah: 1)
+                            }
+                        },
+                        onToggleBookmark: store.toggleBookmark,
+                        onPlayAyah: { ayah in
+                            store.markLastRead(surahId: reader.surah.id, ayahNumber: ayah.ayahNumber)
+                            if audioStore.state.isActive &&
+                                audioStore.state.currentSurahId?.int32Value == reader.surah.id &&
+                                audioStore.state.currentAyahNumber?.int32Value == ayah.ayahNumber
+                            {
+                                audioStore.togglePlayPause()
+                            } else {
+                                audioStore.playSurah(reader.surah, startAyah: ayah.ayahNumber)
+                            }
+                        },
+                        onAdjacentSurah: store.openAdjacentSurah
+                    )
+                }
             }
         }
         .sheet(isPresented: $showDisplay) {
@@ -389,7 +391,6 @@ private struct QuranReaderView: View {
     let audioState: AudioPlaybackState
     let bookmarkedIds: Set<KotlinInt>
     let isDark: Bool
-    let onBack: () -> Void
     let onDisplay: () -> Void
     let onPlaySurah: () -> Void
     let onToggleBookmark: (Ayah) -> Void
@@ -400,66 +401,19 @@ private struct QuranReaderView: View {
         let surah = reader.surah
         let isThisSurahActive = audioState.isActive && audioState.currentSurahId?.int32Value == surah.id
 
-        VStack(spacing: 0) {
-            HStack {
-                Button(action: onBack) {
-                    Text("‹ Back")
-                        .font(.system(size: 15))
-                        .foregroundStyle(Color("Accent"))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.plain)
-                Spacer()
-                VStack(spacing: 1) {
-                    Text(surah.nameSimple)
-                        .font(.system(size: 18, design: .serif))
-                        .foregroundStyle(Color("PrimaryText"))
-                        .lineLimit(1)
-                    Text("\(surah.revelationPlace.lowercased() == "makkah" ? "Meccan" : "Medinan") · \(surah.ayahCount) ayahs")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color("SecondaryText"))
-                }
-                Spacer()
-                HStack(spacing: 8) {
-                    Button(action: onPlaySurah) {
-                        ZStack {
-                            Circle()
-                                .fill(isThisSurahActive ? Color("Accent") : Color("Card"))
-                                .frame(width: 32, height: 32)
-                            Image(systemName: (isThisSurahActive && audioState.isPlaying) ? "pause.fill" : "play.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(isThisSurahActive ? Color("Background") : Color("Accent"))
-                        }
-                    }
-                    .buttonStyle(.plain)
-                    Button(action: onDisplay) {
-                        Text("Aa")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(settings.tajweedEnabled ? Color("Accent") : Color("PrimaryText"))
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 7)
-                            .background(
-                                settings.tajweedEnabled ? Color("Accent").opacity(0.15) : Color("Card"),
-                                in: Capsule()
-                            )
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+        ZStack {
+            Color("Background").ignoresSafeArea()
+            VStack(spacing: 0) {
+                Rectangle()
+                    .fill(Color("PrimaryText").opacity(0.1))
+                    .frame(height: 0.5)
 
-            Rectangle()
-                .fill(Color("PrimaryText").opacity(0.1))
-                .frame(height: 0.5)
-
-            if reader.isLoading {
-                Spacer()
-                ProgressView().tint(Color("Accent"))
-                Spacer()
-            } else {
-                ScrollViewReader { proxy in
+                if reader.isLoading {
+                    Spacer()
+                    ProgressView().tint(Color("Accent"))
+                    Spacer()
+                } else {
+                    ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             if surah.bismillahPre {
@@ -523,6 +477,45 @@ private struct QuranReaderView: View {
                         if reader.initialAyahNumber > 1 && !reader.ayahs.isEmpty {
                             proxy.scrollTo(reader.initialAyahNumber, anchor: .top)
                         }
+                    }
+                    }
+                }
+            }
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color("Background"), for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 1) {
+                    Text(surah.nameSimple)
+                        .font(.system(size: 17, design: .serif))
+                        .foregroundStyle(Color("PrimaryText"))
+                        .lineLimit(1)
+                    Text("\(surah.revelationPlace.lowercased() == "makkah" ? "Meccan" : "Medinan") · \(surah.ayahCount) ayahs")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color("SecondaryText"))
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 8) {
+                    Button(action: onPlaySurah) {
+                        Image(systemName: (isThisSurahActive && audioState.isPlaying) ? "pause.fill" : "play.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(isThisSurahActive ? Color("Background") : Color("Accent"))
+                            .frame(width: 30, height: 30)
+                            .background(isThisSurahActive ? Color("Accent") : Color("Card"), in: Circle())
+                    }
+                    Button(action: onDisplay) {
+                        Text("Aa")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(settings.tajweedEnabled ? Color("Accent") : Color("PrimaryText"))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(
+                                settings.tajweedEnabled ? Color("Accent").opacity(0.15) : Color("Card"),
+                                in: Capsule()
+                            )
                     }
                 }
             }

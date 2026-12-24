@@ -17,7 +17,8 @@
         android:theme="@style/Theme.Wird">
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -32,5 +33,33 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <receiver
+            android:name=".NextPrayerWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_next_prayer_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/next_prayer_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".ReadQuranWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_read_quran_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/read_quran_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".PrayerWidgetRefreshReceiver"
+            android:exported="false" />
     </application>
 </manifest>

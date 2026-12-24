@@ -5,80 +5,80 @@ A local-first, zero-bloat Quran, prayer times, and Qibla app built with **Kotlin
 ## Core Principles
 - **Zero Bloat:** No accounts, streaks, leaderboards, social feeds, or backend servers.
 - **Offline-First:** Astronomical prayer math and the full Quran database run locally on-device with zero network dependency for core features.
-- **Native System Integration:** First-class SwiftUI Lock Screen widgets, Home Screen widgets, Dynamic Island Live Activities, and native media lock-screen controls.
+- **Native System Integration:** First-class SwiftUI Lock Screen widgets, Home Screen widgets, and native media lock-screen controls.
 
 ---
 
 ## Tech Stack
 
 ### `:shared` (Kotlin Multiplatform)
-- **Prayer & Qibla Engine:** `com.batoulapps.adhan:adhan2` (offline astronomical calculations, configurable calculation methods including custom Jaafri / Twelver [Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha], Hanafi/Shafi'i Asr madhab, Qibla bearing, Sunnah night thirds).
-- **Local Database:** `Room KMP` + `BundledSQLiteDriver` backed by a pre-populated `quran.db` (~4 MB) built from Tarteel's **Quranic Universal Library (QUL)** datasets (Uthmani KFGQPC Hafs, IndoPak Nastaleeq, Saheeh International English translation).
-- **Preferences:** `Multiplatform Settings` (coordinates, calculation method, madhab, selected font/script, reciter, last-read position).
-- **Audio & Caching:** `Okio` + `Ktor` client for mapping `(surah, ayah)` to EveryAyah/QUL CDN streams and caching played Surahs locally.
-- **Swift Interop:** `Touchlab SKIE` (`StateFlow` -> Swift `AsyncSequence`, `suspend` -> `async`, exhaustive sealed enums).
+- **Prayer & Qibla Engine:** `com.batoulapps.adhan:adhan2` (offline astronomical calculations, configurable calculation methods including custom Jaafri / Twelver [Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha], Hanafi/Shafi'i Asr madhab, Qibla bearing, Sunnah night thirds, and `nextScheduleEvent` including Sunrise for widgets).
+- **Local Database:** `Room 3 KMP` + `BundledSQLiteDriver` backed by a pre-populated `quran.db` (~4 MB) built from Tarteel's **Quranic Universal Library (QUL)** datasets (Uthmani KFGQPC Hafs, Tajweed markup, IndoPak Nastaleeq, Saheeh International English translation).
+- **Preferences:** `Multiplatform Settings` (coordinates, calculation method, madhab, selected font/script, Tajweed toggle, reciter, last-read position).
+- **Audio & Caching:** `Okio` + `Ktor` client for mapping `(surah, ayah)` to EveryAyah CDN streams and caching played Surahs locally. Active playback automatically updates the persisted **Continue Reading** ayah.
+- **Swift Interop:** `Touchlab SKIE` (`StateFlow` -> Swift `AsyncSequence`, `suspend` -> `async`, exhaustive sealed enums; build telemetry disabled).
 
 ### `:iosApp` (SwiftUI)
-- **UI:** SwiftUI with dynamic `.ttf` Arabic font switching (`Uthmani` vs. `IndoPak`) and RTL layout handling.
-- **Audio:** `AVQueuePlayer` + `MPNowPlayingInfoCenter` for background ayah playback and Dynamic Island / Lock Screen media controls.
-- **Widgets & Live Activities:** Native `WidgetKit` (Home Screen + Lock Screen widgets) and `ActivityKit` (Dynamic Island prayer countdowns) linking `:shared` directly for zero-bridge local prayer calculation.
+- **UI:** SwiftUI with dynamic `.ttf` Arabic font switching (`Uthmani` vs. `IndoPak`), Tajweed color spans, and RTL layout handling.
+- **Audio:** `AVQueuePlayer` + `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` for background ayah playback and lock-screen media controls.
+- **Widgets:** Native `WidgetKit` (Home Screen + Lock Screen **Next Prayer** including Sunrise and **Read Quran** widgets), linking `:shared` directly and syncing preferences via the `group.app.wird.shared` App Group.
 
 ### `:androidApp` (Jetpack Compose)
 - **UI:** Jetpack Compose + Material 3 following the same minimalist design tokens.
 - **Audio:** `androidx.media3` (`ExoPlayer` + `MediaSessionService`) for background ayah streaming and lock-screen controls.
-- **Widgets:** `Jetpack Glance` for Home Screen prayer time widgets.
+- **Widgets:** `Jetpack Glance` for resizable Home Screen **Next Prayer** (including Sunrise) and **Read Quran** widgets with deep links into the app.
 
 ---
 
 ## Project Structure
 
 ```text
-wird-kmp/
+islam-app/
 ├── gradle/
-│   └── libs.versions.toml          # KMP, Room, SKIE, Adhan2, Compose versions
+│   └── libs.versions.toml            # KMP, Room 3, SKIE, Adhan2, Compose, Media3 versions
 ├── shared/
 │   └── src/
 │       ├── commonMain/
-│       │   ├── data/
-│       │   │   ├── db/             # Room entities, DAOs (Surah, Ayah, Bookmark)
-│       │   │   ├── prefs/          # User settings (method, madhab, font, coords)
-│       │   │   └── audio/          # EveryAyah URL resolver + Okio file cache
-│       │   ├── domain/
-│       │   │   ├── prayer/         # Adhan2 wrapper (times, next prayer, Qibla)
-│       │   │   └── quran/          # Script/translation models & search use-cases
-│       │   ├── presentation/       # Shared ViewModels / StateFlows exposed via SKIE
+│       │   ├── kotlin/app/wird/shared/
+│       │   │   ├── prayer/           # Adhan2 calculator, PrayerUseCase, PrayerViewModel, settings
+│       │   │   ├── quran/            # Room 3 entities/DAOs, TajweedParser, QuranViewModel
+│       │   │   └── audio/            # EveryAyahResolver, Okio AyahAudioCache, QuranAudioViewModel
 │       │   └── resources/
-│       │       └── quran.db        # Pre-packaged QUL SQLite database
-│       ├── androidMain/            # Platform DB driver init, location provider
-│       └── iosMain/                # iOS file-copy DB initializer, CoreLocation bridge
+│       │       ├── quran.db          # Pre-packaged QUL SQLite database
+│       │       └── fonts/            # Uthmani.ttf, IndoPak.ttf
+│       ├── androidMain/              # Platform DB driver & Okio cache factories
+│       └── iosMain/                  # iOS DB copy & Okio cache factories
 ├── androidApp/
 │   └── src/main/
-│       ├── assets/fonts/           # Uthmani.ttf, IndoPak.ttf
-│       └── kotlin/.../
-│           ├── ui/prayer/          # Prayer dashboard, Qibla compass, settings sheet
-│           ├── ui/quran/           # Surah list, Ayah reader, floating audio bar
-│           ├── service/            # Media3 background audio service
-│           └── widget/             # Glance Home Screen widget
+│       └── kotlin/app/wird/android/
+│           ├── PrayerScreen.kt       # Prayer dashboard, Qibla compass, method/madhab sheet
+│           ├── QuranScreen.kt        # Surah/Juz/Saved index, Ayah reader, Tajweed & search sheets
+│           ├── AudioUi.kt            # Floating mini player & reciter/cache sheet
+│           ├── AudioController.kt    # MediaController bridge to background service
+│           ├── WirdAudioService.kt   # Media3 background playback service
+│           ├── WidgetState.kt        # SharedPreferences store, color tokens & refresh receiver
+│           ├── NextPrayerWidget.kt   # Glance Next Prayer (incl. Sunrise) widget
+│           └── ReadQuranWidget.kt    # Glance Continue Reading widget
 └── iosApp/
+    ├── project.yml                   # XcodeGen spec (iosApp + WirdWidgets)
+    ├── Shared/
+    │   └── WirdSharedState.swift     # App Group store & design tokens
     ├── iosApp/
-    │   ├── Resources/Fonts/        # Uthmani.ttf, IndoPak.ttf
-    │   ├── Features/
-    │   │   ├── Prayer/             # Prayer dashboard, Qibla, method/madhab sheet
-    │   │   └── Quran/              # Surah index, Ayah reader, font/script popover
-    │   └── Audio/                  # AVQueuePlayer + NowPlaying controller
-    └── WirdWidgets/                # Native WidgetKit + ActivityKit extension
-        ├── LockScreenWidgets.swift # Circular/Rectangular next-prayer widgets
-        ├── HomeWidgets.swift       # Small/Medium daily prayer schedule
-        └── PrayerLiveActivity.swift# Dynamic Island countdown (Fajr / Maghrib)
-    ```
+    │   ├── PrayerStore.swift / PrayerView.swift
+    │   ├── QuranStore.swift  / QuranView.swift
+    │   ├── AudioStore.swift  / AudioMiniPlayerView.swift
+    │   └── ContentView.swift / WirdApp.swift
+    └── WirdWidgets/                  # Native WidgetKit extension
+        ├── WirdWidgetsBundle.swift   # Registers widgets
+        ├── NextPrayerWidget.swift    # Home & Lock Screen next prayer/sunrise widget
+        └── ReadQuranWidget.swift     # Home & Lock Screen Continue Reading widget
+```
+
 ---
 
 ## MVP Scope (v1)
 
-- Prayer Dashboard: Today's 5 prayers + Sunrise/Tahajjud, live countdown to next prayer, 1-tap switcher for calculation method (Karachi, MWL, ISNA, Umm Al-Qura, Dubai, Egyptian, Jaafri (Twelver) — Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha) and Asr school (Hanafi vs. Shafi'i; Jaafri typically pairs with Shafi'i), plus Qibla compass.
-
-- Quran Reader: Fast Surah/Juz jump, live toggle between Uthmani and IndoPak Nastaleeq fonts, font size slider, toggleable Saheeh International English translation, and automatic last-read resume.
-
-- Ayah Audio: Tap any ayah to play from that verse onward, auto-scroll active verse, background playback, and automatic local caching of streamed Surahs.
-
-- iOS Widgets & Dynamic Island: Lock Screen next-prayer widget and Dynamic Island Live Activity countdown.
+- **Prayer Dashboard:** Today's 5 prayers + Sunrise/Tahajjud, live countdown to next prayer, 1-tap switcher for calculation method (Karachi, MWL, ISNA, Umm Al-Qura, Dubai, Egyptian, Jaafri (Twelver) — Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha) and Asr school (Hanafi vs. Shafi'i; Jaafri typically pairs with Shafi'i), plus Qibla compass.
+- **Quran Reader:** Fast Surah/Juz/Saved jump, live toggle between Uthmani and IndoPak Nastaleeq fonts, Tajweed color highlighting, font size slider, toggleable Saheeh International English translation, offline search, and automatic last-read resume.
+- **Ayah Audio:** Tap any ayah to play from that verse onward, auto-scroll active verse, background playback, automatic local caching of streamed Surahs, and automatic **Continue Reading** updates as audio advances.
+- **Widgets (iOS & Android):** Home Screen (and iOS Lock Screen) **Next Prayer** widget (including Sunrise) and **Read Quran** widget. Lock-screen audio controls use each platform's native media player (iOS Now Playing / Android Media3 session notification).

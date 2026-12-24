@@ -32,6 +32,32 @@ struct ContentView: View {
                 .presentationDetents([.medium])
                 .presentationBackground(Color("Card"))
         }
+        .task {
+            quranStore.bindAudioIfNeeded(audioStore)
+        }
+        .onOpenURL { url in
+            handleDeepLink(url)
+        }
+    }
+
+    private func handleDeepLink(_ url: URL) {
+        guard url.scheme == "wird" else { return }
+        switch url.host {
+        case "prayer":
+            selectedTab = 0
+        case "quran":
+            selectedTab = 1
+            let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            let surah = components?.queryItems?.first(where: { $0.name == "surah" })?.value.flatMap(Int32.init)
+            let ayah = components?.queryItems?.first(where: { $0.name == "ayah" })?.value.flatMap(Int32.init) ?? 1
+            if let surah {
+                quranStore.openSurah(id: surah, ayah: ayah)
+            } else {
+                quranStore.continueReading()
+            }
+        default:
+            break
+        }
     }
 
     @ViewBuilder

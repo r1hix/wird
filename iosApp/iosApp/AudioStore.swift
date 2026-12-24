@@ -14,6 +14,10 @@ final class AudioStore {
     private let viewModel: QuranAudioViewModel
     private var stateTask: Task<Void, Never>?
 
+    var sharedStateFlow: SkieSwiftStateFlow<AudioPlaybackState> {
+        viewModel.uiState
+    }
+
     private let player = AVQueuePlayer()
     private var tracks: [AyahAudioTrack] = []
     private var currentTrackIndex: Int = 0
