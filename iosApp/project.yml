@@ -11,7 +11,8 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     GENERATE_INFOPLIST_FILE: NO
     CODE_SIGN_STYLE: Automatic
-    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_ALLOWED: YES
+    DEVELOPMENT_TEAM: G4QJHGJ5SD
     SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
     # Kotlin/Native frameworks are built for arm64 only (no x64 simulator slice).
     EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
@@ -37,6 +38,7 @@ targets:
         CFBundleDisplayName: Wird
         UILaunchScreen: {}
         NSSupportsLiveActivities: true
+        NSLocationWhenInUseUsageDescription: Wird uses your location once, on request, to calculate local prayer times and the Qibla direction. It never leaves your device.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
     settings:

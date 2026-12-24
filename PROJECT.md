@@ -12,7 +12,7 @@ A local-first, zero-bloat Quran, prayer times, and Qibla app built with **Kotlin
 ## Tech Stack
 
 ### `:shared` (Kotlin Multiplatform)
-- **Prayer & Qibla Engine:** `com.batoulapps.adhan:adhan2` (offline astronomical calculations, configurable calculation methods, Hanafi/Shafi'i Asr madhab, Qibla bearing, Sunnah night thirds).
+- **Prayer & Qibla Engine:** `com.batoulapps.adhan:adhan2` (offline astronomical calculations, configurable calculation methods including custom Jaafri / Twelver [Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha], Hanafi/Shafi'i Asr madhab, Qibla bearing, Sunnah night thirds).
 - **Local Database:** `Room KMP` + `BundledSQLiteDriver` backed by a pre-populated `quran.db` (~4 MB) built from Tarteel's **Quranic Universal Library (QUL)** datasets (Uthmani KFGQPC Hafs, IndoPak Nastaleeq, Saheeh International English translation).
 - **Preferences:** `Multiplatform Settings` (coordinates, calculation method, madhab, selected font/script, reciter, last-read position).
 - **Audio & Caching:** `Okio` + `Ktor` client for mapping `(surah, ayah)` to EveryAyah/QUL CDN streams and caching played Surahs locally.
@@ -75,7 +75,7 @@ wird-kmp/
 
 ## MVP Scope (v1)
 
-- Prayer Dashboard: Today's 5 prayers + Sunrise/Tahajjud, live countdown to next prayer, 1-tap switcher for calculation method (Karachi, MWL, ISNA, Umm Al-Qura) and Asr school (Hanafi vs. Shafi'i), plus Qibla compass.
+- Prayer Dashboard: Today's 5 prayers + Sunrise/Tahajjud, live countdown to next prayer, 1-tap switcher for calculation method (Karachi, MWL, ISNA, Umm Al-Qura, Dubai, Egyptian, Jaafri (Twelver) — Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha) and Asr school (Hanafi vs. Shafi'i; Jaafri typically pairs with Shafi'i), plus Qibla compass.
 
 - Quran Reader: Fast Surah/Juz jump, live toggle between Uthmani and IndoPak Nastaleeq fonts, font size slider, toggleable Saheeh International English translation, and automatic last-read resume.
 

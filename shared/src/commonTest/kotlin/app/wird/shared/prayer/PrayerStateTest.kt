@@ -30,13 +30,13 @@ class PrayerStateTest {
         assertTrue(repo.settings.value.isDefaultLocation)
 
         repo.setLocation(51.5074, -0.1278, "London")
-        repo.setMethod(PrayerMethod.MWL)
+        repo.setMethod(PrayerMethod.JAAFRI)
         repo.setMadhab(AsrMadhab.SHAFI)
 
         val reloaded = PrayerSettingsRepository(store).settings.value
         assertEquals(51.5074, reloaded.latitude)
         assertEquals("London", reloaded.cityName)
-        assertEquals(PrayerMethod.MWL, reloaded.method)
+        assertEquals(PrayerMethod.JAAFRI, reloaded.method)
         assertEquals(AsrMadhab.SHAFI, reloaded.madhab)
         assertEquals(false, reloaded.isDefaultLocation)
     }

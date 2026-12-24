@@ -5,14 +5,19 @@ import com.batoulapps.adhan2.CalculationParameters
 import com.batoulapps.adhan2.Coordinates
 import com.batoulapps.adhan2.HighLatitudeRule
 import com.batoulapps.adhan2.Madhab
+import com.batoulapps.adhan2.PrayerAdjustments
 import com.batoulapps.adhan2.PrayerTimes
 import com.batoulapps.adhan2.Qibla
 import com.batoulapps.adhan2.SunnahTimes
+import com.batoulapps.adhan2.data.CalendarUtil
 import com.batoulapps.adhan2.data.DateComponents
+import com.batoulapps.adhan2.data.TimeComponents
+import com.batoulapps.adhan2.internal.SolarTime
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
@@ -34,7 +39,21 @@ object PrayerCalculator {
         val components = DateComponents(date.year, date.month.ordinal + 1, date.day)
         val params = parametersFor(coordinates, method, madhab)
         val times = PrayerTimes(coordinates, components, params)
-        val sunnah = SunnahTimes(times)
+        val maghrib: Instant
+        val lastThirdOfNight: Instant
+        if (method == PrayerMethod.JAAFRI) {
+            maghrib = jaafriMaghrib(coordinates, components, params, times)
+            val tomorrow = date.plus(1, DateTimeUnit.DAY)
+            val tomorrowFajr = PrayerTimes(
+                coordinates,
+                DateComponents(tomorrow.year, tomorrow.month.ordinal + 1, tomorrow.day),
+                params,
+            ).fajr
+            lastThirdOfNight = lastThirdOfNight(maghrib, tomorrowFajr)
+        } else {
+            maghrib = times.maghrib
+            lastThirdOfNight = SunnahTimes(times).lastThirdOfTheNight
+        }
         return PrayerSchedule(
             date = date.toString(),
             times = listOf(
@@ -42,10 +61,10 @@ object PrayerCalculator {
                 PrayerTime(PrayerName.SUNRISE, times.sunrise.toEpochMilliseconds()),
                 PrayerTime(PrayerName.DHUHR, times.dhuhr.toEpochMilliseconds()),
                 PrayerTime(PrayerName.ASR, times.asr.toEpochMilliseconds()),
-                PrayerTime(PrayerName.MAGHRIB, times.maghrib.toEpochMilliseconds()),
+                PrayerTime(PrayerName.MAGHRIB, maghrib.toEpochMilliseconds()),
                 PrayerTime(PrayerName.ISHA, times.isha.toEpochMilliseconds()),
             ),
-            lastThirdOfNightEpochMillis = sunnah.lastThirdOfTheNight.toEpochMilliseconds(),
+            lastThirdOfNightEpochMillis = lastThirdOfNight.toEpochMilliseconds(),
         )
     }
 
@@ -114,13 +133,20 @@ object PrayerCalculator {
         madhab: AsrMadhab,
     ): CalculationParameters {
         val base = when (method) {
-            PrayerMethod.KARACHI -> CalculationMethod.KARACHI
-            PrayerMethod.MWL -> CalculationMethod.MUSLIM_WORLD_LEAGUE
-            PrayerMethod.ISNA -> CalculationMethod.NORTH_AMERICA
-            PrayerMethod.UMM_AL_QURA -> CalculationMethod.UMM_AL_QURA
-            PrayerMethod.DUBAI -> CalculationMethod.DUBAI
-            PrayerMethod.EGYPTIAN -> CalculationMethod.EGYPTIAN
-        }.parameters
+            PrayerMethod.KARACHI -> CalculationMethod.KARACHI.parameters
+            PrayerMethod.MWL -> CalculationMethod.MUSLIM_WORLD_LEAGUE.parameters
+            PrayerMethod.ISNA -> CalculationMethod.NORTH_AMERICA.parameters
+            PrayerMethod.UMM_AL_QURA -> CalculationMethod.UMM_AL_QURA.parameters
+            PrayerMethod.DUBAI -> CalculationMethod.DUBAI.parameters
+            PrayerMethod.EGYPTIAN -> CalculationMethod.EGYPTIAN.parameters
+            // adhan2 0.0.7 lacks a Ja'fari/Tehran preset and a maghribAngle field.
+            // Use OTHER with Leva Institute (Qom) Fajr/Isha angles; Maghrib (4°) is computed below.
+            PrayerMethod.JAAFRI -> CalculationMethod.OTHER.parameters.copy(
+                fajrAngle = JAAFRI_FAJR_ANGLE,
+                ishaAngle = JAAFRI_ISHA_ANGLE,
+                methodAdjustments = PrayerAdjustments(dhuhr = 1),
+            )
+        }
         return base.copy(
             madhab = when (madhab) {
                 AsrMadhab.HANAFI -> Madhab.HANAFI
@@ -129,6 +155,43 @@ object PrayerCalculator {
             highLatitudeRule = HighLatitudeRule.recommendedFor(coordinates),
         )
     }
+
+    /**
+     * Computes Ja'fari (Twelver) Maghrib at [JAAFRI_MAGHRIB_ANGLE] below the western horizon.
+     * Falls back to sunset (`times.maghrib`) and clamps to `[times.maghrib, times.isha]` so
+     * high-latitude dates always stay chronological.
+     */
+    private fun jaafriMaghrib(
+        coordinates: Coordinates,
+        components: DateComponents,
+        params: CalculationParameters,
+        times: PrayerTimes,
+    ): Instant {
+        val hours = SolarTime(components, coordinates)
+            .timeForSolarAngle(-JAAFRI_MAGHRIB_ANGLE, afterTransit = true)
+        val candidate = TimeComponents.fromDouble(hours)?.let { tc ->
+            CalendarUtil.roundedMinute(tc.dateComponents(components), params.rounding)
+                .toInstant(TimeZone.UTC)
+        } ?: return times.maghrib
+        return when {
+            candidate < times.maghrib -> times.maghrib
+            candidate > times.isha -> times.isha
+            else -> candidate
+        }
+    }
+
+    /** Matches adhan2's [SunnahTimes] formula (2/3 of the night, rounded to the nearest minute). */
+    private fun lastThirdOfNight(maghrib: Instant, tomorrowFajr: Instant): Instant {
+        val nightSeconds = (tomorrowFajr.toEpochMilliseconds() - maghrib.toEpochMilliseconds()) / 1_000L
+        val offsetSeconds = (nightSeconds * (2.0 / 3.0)).toInt()
+        val raw = CalendarUtil.add(maghrib, offsetSeconds, DateTimeUnit.SECOND)
+        return CalendarUtil.roundedMinute(raw).toInstant(TimeZone.UTC)
+    }
+
+    // Leva Research Institute, Qom (Shia Ithna-Ashari / Ja'fari).
+    private const val JAAFRI_FAJR_ANGLE = 16.0
+    private const val JAAFRI_MAGHRIB_ANGLE = 4.0
+    private const val JAAFRI_ISHA_ANGLE = 14.0
 
     /** Obligatory prayers in order; Sunrise is intentionally excluded. */
     private val NEXT_PRAYER_ORDER = listOf(
