@@ -61,6 +61,17 @@ data class PrayerSnapshot(
     val qiblaBearing: Double,
 )
 
+/**
+ * Next entry on the daily timeline, including [PrayerName.SUNRISE].
+ * Used by widgets where users expect Sunrise between Fajr and Dhuhr.
+ */
+data class UpcomingPrayerEvent(
+    val name: PrayerName,
+    val epochMillis: Long,
+    val isTomorrow: Boolean,
+    val schedule: PrayerSchedule,
+)
+
 /** State rendered by the native UIs. */
 data class PrayerUiState(
     val settings: PrayerSettings,

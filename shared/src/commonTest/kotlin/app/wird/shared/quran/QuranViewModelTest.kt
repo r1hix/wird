@@ -1,5 +1,6 @@
 package app.wird.shared.quran
 
+import app.wird.shared.audio.AudioPlaybackState
 import app.wird.shared.quran.db.AyahEntity
 import app.wird.shared.quran.db.BookmarkEntity
 import app.wird.shared.quran.db.BookmarkJoinedRow
@@ -157,6 +158,48 @@ class QuranViewModelTest {
         vm.clearSearch()
         assertEquals("", vm.uiState.value.searchQuery)
         assertTrue(vm.uiState.value.searchResults.isEmpty())
+        vm.clear()
+    }
+
+    @Test
+    fun audioPlaybackUpdatesContinueReadingPosition() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val vmScope = TestScope(dispatcher)
+        val audioState = MutableStateFlow(AudioPlaybackState())
+        val vm = QuranViewModel(
+            repository = QuranRepository(FakeQuranDao()),
+            settingsRepository = QuranSettingsRepository(MapSettings()),
+            scope = vmScope,
+        )
+        vm.bindAudioPlayback(audioState)
+        advanceUntilIdle()
+
+        assertEquals(1, vm.uiState.value.settings.lastReadSurahId)
+        assertEquals(1, vm.uiState.value.settings.lastReadAyahNumber)
+
+        // Inactive audio should not change last read.
+        audioState.value = AudioPlaybackState(isActive = false, currentSurahId = 2, currentAyahNumber = 1)
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.settings.lastReadSurahId)
+
+        // Active playback advances last read surah & ayah.
+        audioState.value = AudioPlaybackState(isActive = true, isPlaying = true, currentSurahId = 1, currentAyahNumber = 2)
+        advanceUntilIdle()
+        assertEquals(1, vm.uiState.value.settings.lastReadSurahId)
+        assertEquals(2, vm.uiState.value.settings.lastReadAyahNumber)
+
+        audioState.value = AudioPlaybackState(isActive = true, isPlaying = true, currentSurahId = 2, currentAyahNumber = 1)
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.settings.lastReadSurahId)
+        assertEquals(1, vm.uiState.value.settings.lastReadAyahNumber)
+        assertEquals("Al-Baqarah", vm.uiState.value.lastReadSurah?.nameSimple)
+
+        // Stopping audio preserves the last played position.
+        audioState.value = AudioPlaybackState(isActive = false)
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.settings.lastReadSurahId)
+        assertEquals(1, vm.uiState.value.settings.lastReadAyahNumber)
+
         vm.clear()
     }
 }

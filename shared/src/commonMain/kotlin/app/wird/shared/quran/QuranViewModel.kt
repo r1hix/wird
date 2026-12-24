@@ -1,5 +1,6 @@
 package app.wird.shared.quran
 
+import app.wird.shared.audio.AudioPlaybackState
 import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,7 @@ class QuranViewModel(
     private var surahsById: Map<Int, Surah> = emptyMap()
     private var openJob: Job? = null
     private var searchJob: Job? = null
+    private var audioFollowJob: Job? = null
 
     init {
         scope.launch {
@@ -118,6 +120,30 @@ class QuranViewModel(
 
     fun markLastRead(surahId: Int, ayahNumber: Int) {
         settingsRepository.setLastRead(surahId, ayahNumber)
+    }
+
+    /**
+     * Automatically advances the persisted "Continue Reading" position whenever active
+     * audio playback moves to a different `(surahId, ayahNumber)`.
+     */
+    fun bindAudioPlayback(audioState: StateFlow<AudioPlaybackState>) {
+        audioFollowJob?.cancel()
+        var lastSynced: Pair<Int, Int>? = null
+        audioFollowJob = scope.launch {
+            audioState.collect { audio ->
+                val surahId = audio.currentSurahId
+                val ayahNumber = audio.currentAyahNumber
+                if (!audio.isActive || surahId == null || ayahNumber == null) {
+                    lastSynced = null
+                    return@collect
+                }
+                val key = surahId to ayahNumber
+                if (key != lastSynced) {
+                    lastSynced = key
+                    settingsRepository.setLastRead(surahId, ayahNumber)
+                }
+            }
+        }
     }
 
     fun openAdjacentSurah(delta: Int) {
