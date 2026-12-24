@@ -25,6 +25,7 @@
 /* Begin PBXBuildFile section */
 		0139B0877EEA5DA575DB9076 /* ActivityKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 935218831E85CFC6BC6FAB8E /* ActivityKit.framework */; };
 		09783D038AFCAC70A7362DFC /* quran.db in Resources */ = {isa = PBXBuildFile; fileRef = B083485EEE2337629CF3C78E /* quran.db */; };
+		200FBE1B49047F50D5AC30F2 /* WirdSharedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 205269DA78EC17D28CE2F8F3 /* WirdSharedState.swift */; };
 		22EA1CB33A17DCC6FC82406D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F543015C899423D4B01CEB2E /* Assets.xcassets */; };
 		3601D29AEAA57142AE873BA2 /* QuranStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FB3A63F8B82E78CC0D5A05F /* QuranStore.swift */; };
 		3A3E6A78EC38E13CD1DA9B1E /* Shared.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 19E9DA16F9E321C262219D5C /* Shared.xcframework */; };
@@ -32,17 +33,22 @@
 		471F190444F2752EF11869DF /* WirdLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1E39B033400C07DF804CC7C /* WirdLiveActivity.swift */; };
 		4F1FEF87042ED3AFB2B6F9BB /* Uthmani.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 20F060C749190CE602B97322 /* Uthmani.ttf */; };
 		56B0305B5D3847FC6B326502 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE8509E5A49E4A5CAAEB3ADB /* ContentView.swift */; };
-		6B9E88CE126E35121D0908BF /* WirdPlaceholderWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E5526F8A164E4FDEB96523 /* WirdPlaceholderWidget.swift */; };
+		60F1F3E5808BA3373398F09D /* NextPrayerWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E20400C4C193D3A1CBAA84F /* NextPrayerWidget.swift */; };
+		86F6D1CFF217158DFCB39913 /* ReadQuranWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FBF7F23BFF8CF35027AFEE6 /* ReadQuranWidget.swift */; };
 		87421A8DF63CF5DAC1FD4AF5 /* QuranView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FBDFDF683C4B710E753540B /* QuranView.swift */; };
 		8BD0B2416E05CCC68CE282BB /* PrayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19BD86E21937BF683CF6D61F /* PrayerView.swift */; };
 		8C602D89A7BF272CA8BF352E /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6244DC99F8AADBC58385675F /* WidgetKit.framework */; };
 		983317845D4ABF205A177C7F /* PrayerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E6231B7C040B047F842AE5C /* PrayerStore.swift */; };
+		9E697224BD730457E71C8AEB /* IndoPak.ttf in Resources */ = {isa = PBXBuildFile; fileRef = AB125D7E5C93FFC656EBAABC /* IndoPak.ttf */; };
+		A27C0F9E25B6638D01EA1956 /* AppIntents.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 35B6B2168119D9B4667C0A35 /* AppIntents.framework */; };
 		B56C29B2F2FC12A97C2FCA9E /* AudioMiniPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44FEA04955E62140B48DD9F4 /* AudioMiniPlayerView.swift */; };
 		D583F9F6976295F2ED6A199E /* WirdWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5F1EA7EDB3DCC9327A68ED2D /* WirdWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D971F59AC109FDEC73389E08 /* WirdApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2B1EE687D1C6E8C14CFEED /* WirdApp.swift */; };
+		DA8DE33C349F6D47EDBD2573 /* Uthmani.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 20F060C749190CE602B97322 /* Uthmani.ttf */; };
 		E4DE6AFF58831FE7F09D4A08 /* WirdWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 945F31CE318EDDA1293DC836 /* WirdWidgetsBundle.swift */; };
 		E8ABD00B3A068AD3F22EE039 /* AudioStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20C706E201869CB17210B68 /* AudioStore.swift */; };
 		EBAFAEDD9CE5A3C25C579A6A /* Shared.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 19E9DA16F9E321C262219D5C /* Shared.xcframework */; };
+		EEFDE8D2C470B39C64D450CA /* WirdSharedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 205269DA78EC17D28CE2F8F3 /* WirdSharedState.swift */; };
 		F6414DED145CCE08236A0DB8 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0CCEBE8126A19D1CEC3A6341 /* SwiftUI.framework */; };
 /* End PBXBuildFile section */
 
@@ -86,26 +92,31 @@
 
 /* Begin PBXFileReference section */
 		0CCEBE8126A19D1CEC3A6341 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		0E20400C4C193D3A1CBAA84F /* NextPrayerWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextPrayerWidget.swift; sourceTree = "<group>"; };
 		15EB74947907D2F13943B295 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		19BD86E21937BF683CF6D61F /* PrayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerView.swift; sourceTree = "<group>"; };
 		19E9DA16F9E321C262219D5C /* Shared.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Shared.xcframework; path = "../shared/build/XCFrameworks/$(CONFIGURATION:lowercase)/Shared.xcframework"; sourceTree = "<group>"; };
+		205269DA78EC17D28CE2F8F3 /* WirdSharedState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirdSharedState.swift; sourceTree = "<group>"; };
 		20F060C749190CE602B97322 /* Uthmani.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Uthmani.ttf; sourceTree = "<group>"; };
+		35B6B2168119D9B4667C0A35 /* AppIntents.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AppIntents.framework; path = System/Library/Frameworks/AppIntents.framework; sourceTree = SDKROOT; };
 		44FEA04955E62140B48DD9F4 /* AudioMiniPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioMiniPlayerView.swift; sourceTree = "<group>"; };
 		5F1EA7EDB3DCC9327A68ED2D /* WirdWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = WirdWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		6244DC99F8AADBC58385675F /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		6FBDFDF683C4B710E753540B /* QuranView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuranView.swift; sourceTree = "<group>"; };
 		7E6231B7C040B047F842AE5C /* PrayerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerStore.swift; sourceTree = "<group>"; };
 		7FB3A63F8B82E78CC0D5A05F /* QuranStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuranStore.swift; sourceTree = "<group>"; };
+		7FBF7F23BFF8CF35027AFEE6 /* ReadQuranWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadQuranWidget.swift; sourceTree = "<group>"; };
 		86038AE1032E284E79B32AD6 /* iosApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = iosApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		935218831E85CFC6BC6FAB8E /* ActivityKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ActivityKit.framework; path = System/Library/Frameworks/ActivityKit.framework; sourceTree = SDKROOT; };
 		945F31CE318EDDA1293DC836 /* WirdWidgetsBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirdWidgetsBundle.swift; sourceTree = "<group>"; };
-		A5E5526F8A164E4FDEB96523 /* WirdPlaceholderWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirdPlaceholderWidget.swift; sourceTree = "<group>"; };
 		AB125D7E5C93FFC656EBAABC /* IndoPak.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = IndoPak.ttf; sourceTree = "<group>"; };
 		B083485EEE2337629CF3C78E /* quran.db */ = {isa = PBXFileReference; path = quran.db; sourceTree = "<group>"; };
 		C117AD187833E2513BD2F553 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C1E39B033400C07DF804CC7C /* WirdLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirdLiveActivity.swift; sourceTree = "<group>"; };
 		C20C706E201869CB17210B68 /* AudioStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioStore.swift; sourceTree = "<group>"; };
+		C49B0B02429FBBC9F867DDE1 /* iosApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = iosApp.entitlements; sourceTree = "<group>"; };
 		CE8509E5A49E4A5CAAEB3ADB /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		D9802F2B124B18E53851FF49 /* WirdWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WirdWidgets.entitlements; sourceTree = "<group>"; };
 		EE2B1EE687D1C6E8C14CFEED /* WirdApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirdApp.swift; sourceTree = "<group>"; };
 		F543015C899423D4B01CEB2E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -119,6 +130,7 @@
 				8C602D89A7BF272CA8BF352E /* WidgetKit.framework in Frameworks */,
 				F6414DED145CCE08236A0DB8 /* SwiftUI.framework in Frameworks */,
 				0139B0877EEA5DA575DB9076 /* ActivityKit.framework in Frameworks */,
+				A27C0F9E25B6638D01EA1956 /* AppIntents.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -141,6 +153,7 @@
 				C20C706E201869CB17210B68 /* AudioStore.swift */,
 				CE8509E5A49E4A5CAAEB3ADB /* ContentView.swift */,
 				C117AD187833E2513BD2F553 /* Info.plist */,
+				C49B0B02429FBBC9F867DDE1 /* iosApp.entitlements */,
 				7E6231B7C040B047F842AE5C /* PrayerStore.swift */,
 				19BD86E21937BF683CF6D61F /* PrayerView.swift */,
 				7FB3A63F8B82E78CC0D5A05F /* QuranStore.swift */,
@@ -154,8 +167,10 @@
 			isa = PBXGroup;
 			children = (
 				15EB74947907D2F13943B295 /* Info.plist */,
+				0E20400C4C193D3A1CBAA84F /* NextPrayerWidget.swift */,
+				7FBF7F23BFF8CF35027AFEE6 /* ReadQuranWidget.swift */,
 				C1E39B033400C07DF804CC7C /* WirdLiveActivity.swift */,
-				A5E5526F8A164E4FDEB96523 /* WirdPlaceholderWidget.swift */,
+				D9802F2B124B18E53851FF49 /* WirdWidgets.entitlements */,
 				945F31CE318EDDA1293DC836 /* WirdWidgetsBundle.swift */,
 			);
 			path = WirdWidgets;
@@ -165,6 +180,7 @@
 			isa = PBXGroup;
 			children = (
 				935218831E85CFC6BC6FAB8E /* ActivityKit.framework */,
+				35B6B2168119D9B4667C0A35 /* AppIntents.framework */,
 				19E9DA16F9E321C262219D5C /* Shared.xcframework */,
 				0CCEBE8126A19D1CEC3A6341 /* SwiftUI.framework */,
 				6244DC99F8AADBC58385675F /* WidgetKit.framework */,
@@ -177,6 +193,7 @@
 			children = (
 				1DB4B685CAEE8BEFEBBAEF94 /* iosApp */,
 				BC0662DCD711139EC603AB35 /* islam-app */,
+				D729CB25B4FA03B3484F4F1E /* Shared */,
 				229BF814F0282D699BD8D053 /* WirdWidgets */,
 				3666012298E772D226418813 /* Frameworks */,
 				94C98B8B3A2BFC1966447269 /* Products */,
@@ -243,6 +260,14 @@
 			path = src;
 			sourceTree = "<group>";
 		};
+		D729CB25B4FA03B3484F4F1E /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				205269DA78EC17D28CE2F8F3 /* WirdSharedState.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -273,6 +298,7 @@
 			buildConfigurationList = E9CEA9A39E9DC321D382856B /* Build configuration list for PBXNativeTarget "WirdWidgets" */;
 			buildPhases = (
 				CFF36B98E6F2068775DC5D4D /* Sources */,
+				0260D11ADAA5D1A363BC943A /* Resources */,
 				D55A23B147E4ADB263B0DB74 /* Frameworks */,
 			);
 			buildRules = (
@@ -332,6 +358,15 @@
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		0260D11ADAA5D1A363BC943A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9E697224BD730457E71C8AEB /* IndoPak.ttf in Resources */,
+				DA8DE33C349F6D47EDBD2573 /* Uthmani.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		1623B02D10928C8101C1F806 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -380,6 +415,7 @@
 				3601D29AEAA57142AE873BA2 /* QuranStore.swift in Sources */,
 				87421A8DF63CF5DAC1FD4AF5 /* QuranView.swift in Sources */,
 				D971F59AC109FDEC73389E08 /* WirdApp.swift in Sources */,
+				200FBE1B49047F50D5AC30F2 /* WirdSharedState.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -387,8 +423,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				60F1F3E5808BA3373398F09D /* NextPrayerWidget.swift in Sources */,
+				86F6D1CFF217158DFCB39913 /* ReadQuranWidget.swift in Sources */,
 				471F190444F2752EF11869DF /* WirdLiveActivity.swift in Sources */,
-				6B9E88CE126E35121D0908BF /* WirdPlaceholderWidget.swift in Sources */,
+				EEFDE8D2C470B39C64D450CA /* WirdSharedState.swift in Sources */,
 				E4DE6AFF58831FE7F09D4A08 /* WirdWidgetsBundle.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -559,6 +597,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = iosApp/iosApp.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(inherited)",
@@ -579,6 +618,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = iosApp/iosApp.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(inherited)",
@@ -598,6 +638,7 @@
 		D1EDE503E64000A005530D80 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = WirdWidgets/WirdWidgets.entitlements;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(inherited)",
 					"\"../shared/build/XCFrameworks/$(CONFIGURATION:lowercase)\"",
@@ -623,6 +664,7 @@
 		E8918CEA93FAB9F38FF4E58C /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = WirdWidgets/WirdWidgets.entitlements;
 				FRAMEWORK_SEARCH_PATHS = (
 					"$(inherited)",
 					"\"../shared/build/XCFrameworks/$(CONFIGURATION:lowercase)\"",

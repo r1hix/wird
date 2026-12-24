@@ -32,6 +32,7 @@ targets:
     platform: iOS
     sources:
       - path: iosApp
+      - path: Shared
       - path: ../shared/src/commonMain/resources/quran.db
         buildPhase: resources
       - path: ../shared/src/commonMain/resources/fonts/Uthmani.ttf
@@ -50,11 +51,16 @@ targets:
         UIAppFonts:
           - Uthmani.ttf
           - IndoPak.ttf
+        CFBundleURLTypes:
+          - CFBundleURLName: app.wird.ios
+            CFBundleURLSchemes:
+              - wird
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.wird.ios
+        CODE_SIGN_ENTITLEMENTS: iosApp/iosApp.entitlements
     dependencies:
       - target: SharedFramework
         link: false
@@ -68,15 +74,24 @@ targets:
     platform: iOS
     sources:
       - path: WirdWidgets
+      - path: Shared
+      - path: ../shared/src/commonMain/resources/fonts/Uthmani.ttf
+        buildPhase: resources
+      - path: ../shared/src/commonMain/resources/fonts/IndoPak.ttf
+        buildPhase: resources
     info:
       path: WirdWidgets/Info.plist
       properties:
         CFBundleDisplayName: Wird Widgets
+        UIAppFonts:
+          - Uthmani.ttf
+          - IndoPak.ttf
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.wird.ios.widgets
+        CODE_SIGN_ENTITLEMENTS: WirdWidgets/WirdWidgets.entitlements
     dependencies:
       - target: SharedFramework
         link: false
@@ -86,6 +101,7 @@ targets:
       - sdk: WidgetKit.framework
       - sdk: SwiftUI.framework
       - sdk: ActivityKit.framework
+      - sdk: AppIntents.framework
 schemes:
   iosApp:
     build:

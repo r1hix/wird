@@ -4,7 +4,8 @@ import WidgetKit
 @main
 struct WirdWidgetsBundle: WidgetBundle {
     var body: some Widget {
-        WirdPlaceholderWidget()
+        NextPrayerWidget()
+        ReadQuranWidget()
         WirdLiveActivity()
     }
 }

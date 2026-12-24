@@ -34,16 +34,6 @@ private func tajweedAttributedString(ayah: Ayah, dark: Bool, fallback: Color) ->
     return result
 }
 
-private extension Color {
-    init(hex: UInt32) {
-        self.init(
-            red: Double((hex >> 16) & 0xFF) / 255.0,
-            green: Double((hex >> 8) & 0xFF) / 255.0,
-            blue: Double(hex & 0xFF) / 255.0
-        )
-    }
-}
-
 struct QuranView: View {
     let store: QuranStore
     let audioStore: AudioStore
@@ -70,7 +60,7 @@ struct QuranView: View {
                         if audioStore.state.isActive && audioStore.state.currentSurahId?.int32Value == reader.surah.id {
                             audioStore.togglePlayPause()
                         } else {
-                            audioStore.playSurah(reader.surah, startAyah: 1)
+                            audioStore.playSurah(reader.surah, startAyah: 1, ayahs: reader.ayahs)
                         }
                     },
                     onToggleBookmark: store.toggleBookmark,
@@ -82,7 +72,7 @@ struct QuranView: View {
                         {
                             audioStore.togglePlayPause()
                         } else {
-                            audioStore.playSurah(reader.surah, startAyah: ayah.ayahNumber)
+                            audioStore.playSurah(reader.surah, startAyah: ayah.ayahNumber, ayahs: reader.ayahs)
                         }
                     },
                     onAdjacentSurah: store.openAdjacentSurah
