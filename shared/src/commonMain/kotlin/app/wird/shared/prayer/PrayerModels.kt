@@ -109,4 +109,5 @@ data class UpcomingPrayerEvent(
 data class PrayerUiState(
     val settings: PrayerSettings,
     val snapshot: PrayerSnapshot,
+    val notifications: PrayerNotificationSettings = PrayerNotificationSettings(),
 )

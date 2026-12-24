@@ -57,7 +57,13 @@ class PrayerStateTest {
             kotlinx.datetime.LocalDate(2026, 12, 5), repo.latitude, repo.longitude, repo.method, repo.madhab,
         ).timeOf(PrayerName.ISHA)
         val start = ishaToday - 30_000 // 30s before Isha
-        val vm = PrayerViewModel(repo, backgroundScope, { start + testScheduler.currentTime }, { zoneId })
+        val vm = PrayerViewModel(
+            repository = repo,
+            notificationRepository = PrayerNotificationSettingsRepository(MapSettings()),
+            scope = backgroundScope,
+            nowMillis = { start + testScheduler.currentTime },
+            timeZoneId = { zoneId },
+        )
 
         // Renders immediately, before anything is collected.
         assertEquals(PrayerName.ISHA, vm.uiState.value.snapshot.nextPrayer)
