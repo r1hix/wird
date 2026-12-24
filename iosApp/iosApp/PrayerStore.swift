@@ -12,6 +12,7 @@ final class PrayerStore {
     private(set) var isLocating = false
     private(set) var heading: Double?
     private(set) var notificationAuthState: NotificationAuthState = .notDetermined
+    private(set) var alarmAuthState: NotificationAuthState = .notDetermined
 
     private let viewModel: PrayerViewModel
     private let location = LocationService()
@@ -68,7 +69,7 @@ final class PrayerStore {
     private func scheduleKey(for state: PrayerUiState) -> String {
         let alerts = PrayerNotificationModelsKt.OBLIGATORY_PRAYERS.map { prayer -> String in
             let cfg = state.notifications.forPrayer(prayer: prayer)
-            return "\(prayer.name):\(cfg.mode.name):\(cfg.remindBeforeMinutes):\(cfg.remindBeforeSunriseMinutes)"
+            return "\(prayer.name):\(cfg.mode.name):\(cfg.ringtoneId):\(cfg.intrusiveAlarm):\(cfg.remindBeforeMinutes):\(cfg.remindBeforeSunriseMinutes)"
         }.joined(separator: ",")
         return "\(state.settings.latitude),\(state.settings.longitude)|\(state.settings.method.name)|\(state.settings.madhab.name)|\(TimeZone.current.identifier)|\(alerts)"
     }
@@ -93,6 +94,7 @@ final class PrayerStore {
         Task { [weak self] in
             guard let self else { return }
             notificationAuthState = await notificationScheduler.authorizationState()
+            alarmAuthState = notificationScheduler.alarmAuthorizationState()
             await notificationScheduler.reschedule(
                 prayerSettings: snapshot.settings,
                 notificationSettings: snapshot.notifications,
@@ -113,16 +115,18 @@ final class PrayerStore {
 
     func refreshNotificationAuth() async {
         notificationAuthState = await notificationScheduler.authorizationState()
+        alarmAuthState = notificationScheduler.alarmAuthorizationState()
     }
 
-    func requestNotificationPermissionIfNeeded() {
+    func requestPermissionsIfNeeded(includeAlarm: Bool) {
         Task { [weak self] in
             guard let self else { return }
-            let status = await notificationScheduler.requestAuthorizationIfNeeded()
-            notificationAuthState = status
-            if status == .authorized {
-                rescheduleNotifications(force: true)
+            let notifStatus = await notificationScheduler.requestAuthorizationIfNeeded()
+            notificationAuthState = notifStatus
+            if includeAlarm {
+                alarmAuthState = await notificationScheduler.requestAlarmAuthorizationIfNeeded()
             }
+            rescheduleNotifications(force: true)
         }
     }
 
@@ -145,31 +149,44 @@ final class PrayerStore {
     func setMadhab(_ madhab: AsrMadhab) { viewModel.setMadhab(madhab: madhab) }
 
     func setAlertMode(for prayer: PrayerName, mode: PrayerAlertMode) {
+        let cfg = state.notifications.forPrayer(prayer: prayer)
         viewModel.setPrayerAlertMode(prayer: prayer, mode: mode)
         if mode != .off {
-            requestNotificationPermissionIfNeeded()
+            let needsAlarm = cfg.intrusiveAlarm && (mode == .adhan || mode == .ringtone || mode == .tone)
+            requestPermissionsIfNeeded(includeAlarm: needsAlarm)
+        }
+    }
+
+    func setRingtone(for prayer: PrayerName, id: String, name: String) {
+        viewModel.setPrayerRingtone(prayer: prayer, id: id, name: name)
+    }
+
+    func setIntrusiveAlarm(for prayer: PrayerName, enabled: Bool) {
+        viewModel.setPrayerIntrusiveAlarm(prayer: prayer, enabled: enabled)
+        if enabled {
+            requestPermissionsIfNeeded(includeAlarm: true)
         }
     }
 
     func setRemindBefore(for prayer: PrayerName, minutes: Int32) {
         viewModel.setPrayerRemindBefore(prayer: prayer, minutes: minutes)
         if minutes > 0 {
-            requestNotificationPermissionIfNeeded()
+            requestPermissionsIfNeeded(includeAlarm: false)
         }
     }
 
     func setFajrRemindBeforeSunrise(minutes: Int32) {
         viewModel.setFajrRemindBeforeSunrise(minutes: minutes)
         if minutes > 0 {
-            requestNotificationPermissionIfNeeded()
+            requestPermissionsIfNeeded(includeAlarm: false)
         }
     }
 
     func applyAlertToAll(from prayer: PrayerName) {
-        let shouldRequest = state.notifications.forPrayer(prayer: prayer).isEnabledFor(prayer: prayer)
+        let cfg = state.notifications.forPrayer(prayer: prayer)
         viewModel.applyAlertToAll(sourcePrayer: prayer)
-        if shouldRequest {
-            requestNotificationPermissionIfNeeded()
+        if cfg.isEnabledFor(prayer: prayer) {
+            requestPermissionsIfNeeded(includeAlarm: cfg.isAlarmActive)
         }
     }
 
