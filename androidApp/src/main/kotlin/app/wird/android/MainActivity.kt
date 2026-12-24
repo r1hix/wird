@@ -20,6 +20,10 @@ class WirdHolder(application: Application) : AndroidViewModel(application) {
     val audioViewModel = createQuranAudioViewModel(application)
     val audio = AudioController(application, audioViewModel)
 
+    init {
+        quran.bindAudioPlayback(audioViewModel.uiState)
+    }
+
     override fun onCleared() {
         audio.release()
         audioViewModel.clear()
