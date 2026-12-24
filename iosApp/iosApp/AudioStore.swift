@@ -34,6 +34,8 @@ final class AudioStore {
         let viewModel = AudioFactory_iosKt.createQuranAudioViewModel()
         self.viewModel = viewModel
         self.state = viewModel.uiState.value
+        player.defaultRate = viewModel.uiState.value.playbackSpeed.multiplier
+        player.actionAtItemEnd = viewModel.uiState.value.loopMode == .ayah ? .none : .advance
         stateTask = Task { [weak self] in
             for await next in viewModel.uiState {
                 self?.state = next
@@ -64,7 +66,7 @@ final class AudioStore {
             if player.currentItem == nil {
                 loadQueue(startingAt: currentTrackIndex, autoPlay: true)
             } else {
-                player.play()
+                player.playImmediately(atRate: state.playbackSpeed.multiplier)
             }
             syncState()
         }
@@ -86,7 +88,12 @@ final class AudioStore {
         guard !tracks.isEmpty else { return }
         let target = currentTrackIndex + 1
         guard target < tracks.count else {
-            stop()
+            if state.loopMode == .surah {
+                currentTrackIndex = 0
+                loadQueue(startingAt: 0, autoPlay: true)
+            } else {
+                stop()
+            }
             return
         }
         currentTrackIndex = target
@@ -114,6 +121,25 @@ final class AudioStore {
         }
     }
 
+    func setPlaybackSpeed(_ speed: PlaybackSpeed) {
+        viewModel.setPlaybackSpeed(speed: speed)
+        player.defaultRate = speed.multiplier
+        if player.timeControlStatus == .playing {
+            player.rate = speed.multiplier
+        }
+        updateNowPlaying()
+    }
+
+    func setLoopMode(_ mode: LoopMode) {
+        viewModel.setLoopMode(mode: mode)
+        player.actionAtItemEnd = mode == .ayah ? .none : .advance
+    }
+
+    func cycleLoopMode() {
+        let next = viewModel.cycleLoopMode()
+        player.actionAtItemEnd = next == .ayah ? .none : .advance
+    }
+
     func clearCache() {
         viewModel.clearCache()
     }
@@ -133,6 +159,8 @@ final class AudioStore {
     private func loadQueue(startingAt index: Int, autoPlay: Bool) {
         player.pause()
         player.removeAllItems()
+        player.defaultRate = state.playbackSpeed.multiplier
+        player.actionAtItemEnd = state.loopMode == .ayah ? .none : .advance
         let items = tracks[index...].compactMap { makePlayerItem(for: $0) }
         guard !items.isEmpty else {
             viewModel.reportError(message: "Unable to load audio.")
@@ -145,14 +173,25 @@ final class AudioStore {
             NotificationCenter.default.removeObserver(endObserver)
             self.endObserver = nil
         }
-        if let lastItem = items.last {
-            endObserver = NotificationCenter.default.addObserver(
-                forName: .AVPlayerItemDidPlayToEndTime,
-                object: lastItem,
-                queue: .main
-            ) { [weak self] _ in
-                Task { @MainActor [weak self] in
-                    self?.stop()
+        let lastItem = items.last
+        endObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            guard let ended = note.object as? AVPlayerItem else { return }
+            Task { @MainActor [weak self] in
+                guard let self, ended === self.player.currentItem else { return }
+                if self.state.loopMode == .ayah {
+                    self.player.seek(to: .zero)
+                    self.player.playImmediately(atRate: self.state.playbackSpeed.multiplier)
+                } else if ended === lastItem {
+                    if self.state.loopMode == .surah {
+                        self.currentTrackIndex = 0
+                        self.loadQueue(startingAt: 0, autoPlay: true)
+                    } else {
+                        self.stop()
+                    }
                 }
             }
         }
@@ -160,7 +199,7 @@ final class AudioStore {
         updateNowPlaying()
         syncState()
         if autoPlay {
-            player.play()
+            player.playImmediately(atRate: state.playbackSpeed.multiplier)
         }
     }
 
@@ -211,7 +250,7 @@ final class AudioStore {
                     self.syncState()
                 case .ended:
                     if shouldResume && !self.tracks.isEmpty {
-                        self.player.play()
+                        self.player.playImmediately(atRate: self.state.playbackSpeed.multiplier)
                         self.syncState()
                     }
                 @unknown default:
@@ -321,7 +360,7 @@ final class AudioStore {
             MPMediaItemPropertyTitle: "\(track.surahName) · Ayah \(track.ayahNumber)",
             MPMediaItemPropertyArtist: track.reciter.displayName,
             MPMediaItemPropertyAlbumTitle: track.surahName,
-            MPNowPlayingInfoPropertyPlaybackRate: player.timeControlStatus == .playing ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: player.timeControlStatus == .playing ? Double(state.playbackSpeed.multiplier) : 0.0,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: player.currentTime().seconds.isFinite ? player.currentTime().seconds : 0.0,
         ]
         if let duration = player.currentItem?.duration.seconds, duration.isFinite && duration > 0 {

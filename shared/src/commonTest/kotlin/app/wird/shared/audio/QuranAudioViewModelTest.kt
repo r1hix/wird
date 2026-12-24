@@ -131,4 +131,45 @@ class QuranAudioViewModelTest {
         assertNull(vm.uiState.value.errorMessage)
         vm.clear()
     }
+
+    @Test
+    fun speedAndLoopModePersistAndSurviveStop() = runTest {
+        val fs = FakeFileSystem()
+        val cache = AyahAudioCache(
+            fileSystem = fs,
+            cacheDir = "/audio".toPath(),
+            downloader = { ByteArray(4) { 2 } },
+        )
+        val settings = MapSettings()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val vm = QuranAudioViewModel(
+            cache = cache,
+            settingsRepository = AudioSettingsRepository(settings),
+            scope = TestScope(dispatcher),
+            ioDispatcher = dispatcher,
+        )
+
+        assertEquals(PlaybackSpeed.NORMAL, vm.uiState.value.playbackSpeed)
+        assertEquals(LoopMode.OFF, vm.uiState.value.loopMode)
+
+        vm.setPlaybackSpeed(PlaybackSpeed.FAST)
+        assertEquals(LoopMode.SURAH, vm.cycleLoopMode())
+        assertEquals(LoopMode.AYAH, vm.cycleLoopMode())
+        advanceUntilIdle()
+
+        assertEquals(PlaybackSpeed.FAST, vm.uiState.value.playbackSpeed)
+        assertEquals(LoopMode.AYAH, vm.uiState.value.loopMode)
+
+        // Survives stop
+        vm.onStopped()
+        assertEquals(PlaybackSpeed.FAST, vm.uiState.value.playbackSpeed)
+        assertEquals(LoopMode.AYAH, vm.uiState.value.loopMode)
+
+        // Survives reload from storage
+        val reloaded = AudioSettingsRepository(settings)
+        assertEquals(PlaybackSpeed.FAST, reloaded.playbackSpeed.value)
+        assertEquals(LoopMode.AYAH, reloaded.loopMode.value)
+        assertEquals(LoopMode.OFF, vm.cycleLoopMode())
+        vm.clear()
+    }
 }

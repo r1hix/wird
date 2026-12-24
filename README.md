@@ -8,29 +8,32 @@ No accounts. No analytics. No streaks, gamification, or backend servers.
 
 ### Prayer & Qibla
 - Offline astronomical prayer times powered by [`adhan2`](https://github.com/batoulapps/adhan2-kotlin).
-- Today's 5 obligatory prayers plus **Sunrise** and **Last third of night** (Tahajjud / Witr).
-- Live countdown to the next obligatory prayer, rolling over to tomorrow's Fajr after Isha.
-- 7 calculation methods: Karachi, Muslim World League (MWL), ISNA, Umm Al-Qura, Dubai, Egyptian, and **Jaafri (Twelver)** (Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha).
-- Asr shadow-length toggle: **Hanafi** vs. **Shafi'i**.
-- Qibla compass using device heading (falls back to bearing from true north).
+- Header showing city selector (tap to refresh GPS), local **Hijri date**, and compact **Qibla bearing pill**.
+- Hero card with calm countdown (`in 4h 4m`), **six-state time-of-day mosque arch** (sky gradient, fading/emerging stars, sun arc, and **Hijri-date lunar phase**), and live **day/night progress bar** tracking the active interval and last third of the night.
+- Today's 5 obligatory prayer rows directly on the background with **active-prayer highlighting** (only the next prayer's time is tinted in accent), `Ends at sunrise` under Fajr, and `Last third at …` under Isha.
+- 7 calculation methods: Karachi, Muslim World League (MWL), ISNA, Umm Al-Qura, Dubai, Egyptian, and **Ja'fari (Ithna Ashari)** (Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha).
+- Asr shadow-length toggle: **Hanafi** vs. **Standard** (`Shafi'i, Maliki, Hanbali`).
+- Qibla compass using live device heading with tapered needle, fixed 12 o'clock alignment marker, and unwrapped rotation across `0°/360°` (falls back to bearing from true north).
 
 ### Quran Reader
 - Pre-bundled offline `quran.db` (~4 MB) managed with **Room 3 KMP** + `BundledSQLiteDriver`.
 - Browse by **Surahs**, **Juz**, or **Saved** bookmarks.
-- Instant toggle between **Uthmani** (KFGQPC Hafs) and **IndoPak Nastaleeq** fonts with `2.0x` line-height multiplier so diacritics never clip.
-- Color-coded **Tajweed** highlighting (Uthmani script) with legend.
-- Toggleable **Saheeh International** English translation and adjustable font size.
+- Ornamental **Bismillah cartouche banner** at the start of each Surah (with `2.0x` line-height so IndoPak diacritics never clip).
+- Right-aligned Arabic text with per-ayah **Play/Pause** and **Bookmark** icon controls on the trailing edge.
+- **`Reading` sheet (`Aa`):** Done button, instant toggle between **Uthmani** (KFGQPC Hafs) and **IndoPak Nastaleeq**, **English translation** (Saheeh International), **Tajweed colors** (Uthmani script with legend), live **Tajweed-aware Bismillah preview**, and adjustable font size slider.
 - Offline Arabic & English search.
 - Automatic **Continue Reading** tracking that stays synced with both reading and audio playback.
 
 ### Ayah Audio
-- Tap any ayah to stream from that verse onward with auto-scroll and active-verse highlighting.
+- Tap any ayah (or its Play icon) to stream from that verse onward with auto-scroll and active-verse highlighting.
+- Floating mini player with **Loop** cycle button (`Off` / `Surah` / `Ayah`), Previous, Play/Pause, Next, and Close.
+- Tap the mini player bar to open the **Audio** sheet: **Speed** (`1×`, `1.5×`, `2×`), **Loop** (`Off`, `Surah`, `Ayah`), **Reciter**, and **Audio storage** management.
 - 4 curated Murattal reciters via EveryAyah: Mishary Alafasy (default), Mahmoud Al-Husary, Muhammad Al-Minshawi, and Abdur-Rahman As-Sudais.
-- Automatic background Surah caching with **Okio** + **Ktor** for offline replay and cache size management.
+- Silent automatic background Surah caching with **Okio** + **Ktor** for seamless replay and storage cleanup.
 - Native background engines:
   - **Android:** `androidx.media3` (`ExoPlayer` + `MediaSessionService`).
   - **iOS:** `AVQueuePlayer` + `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter`.
-- Advancing audio automatically updates the persisted **Continue Reading** ayah across the app (and the iOS **Read Quran** widget).
+- Advancing audio automatically updates the persisted **Continue Reading** ayah across the app (and widgets).
 
 ### Widgets (iOS & Android)
 - **Next Prayer Widget** — Computes times locally from `:shared`'s `PrayerCalculator` and includes **Sunrise** in the progression (`Fajr → Sunrise → Dhuhr → Asr → Maghrib → Isha → tomorrow's Fajr`).
@@ -102,7 +105,7 @@ xcodebuild -project iosApp.xcodeproj -scheme iosApp -destination 'generic/platfo
 ## Git Workflow
 
 - Never commit directly to `main`.
-- One branch per feature/layer (`feat/scaffold`, `feat/prayer-core`, `feat/prayer-ui`, `feat/quran-db`, `feat/quran-reader`, `feat/ayah-audio`, `feat/ios-widgets`).
+- One branch per feature/layer (`feat/scaffold`, `feat/prayer-core`, `feat/prayer-ui`, `feat/quran-db`, `feat/quran-reader`, `feat/ayah-audio`, `feat/ios-widgets`, `feat/prayer-ui-overhaul`, `feat/quran-reader-polish`).
 - Verify both Gradle and `xcodebuild` before finishing a branch and leave a clean working tree with atomic commits.
 
 ## Attribution

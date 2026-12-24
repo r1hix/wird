@@ -13,6 +13,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -75,12 +76,8 @@ fun WirdRoot(
                 if (audioState.isActive) {
                     AudioMiniPlayerBar(
                         state = audioState,
-                        onOpenCurrentSurah = {
-                            val surahId = audioState.currentSurahId ?: return@AudioMiniPlayerBar
-                            tab = 1
-                            quranViewModel.openSurah(surahId, audioState.currentAyahNumber ?: 1)
-                        },
-                        onOpenReciterSheet = { showAudioSheet = true },
+                        onOpenAudioSettings = { showAudioSheet = true },
+                        onCycleLoop = audioController::cycleLoopMode,
                         onTogglePlayPause = audioController::togglePlayPause,
                         onPrevious = audioController::skipPrevious,
                         onNext = audioController::skipNext,
@@ -114,7 +111,6 @@ fun WirdRoot(
                 else -> QuranScreen(
                     viewModel = quranViewModel,
                     audioController = audioController,
-                    onOpenReciterSheet = { showAudioSheet = true },
                 )
             }
         }
@@ -123,11 +119,14 @@ fun WirdRoot(
     if (showAudioSheet) {
         ModalBottomSheet(
             onDismissRequest = { showAudioSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ) {
             AudioSettingsSheet(
                 state = audioState,
                 onSelectReciter = audioController::selectReciter,
+                onSelectSpeed = audioController::setPlaybackSpeed,
+                onSelectLoop = audioController::setLoopMode,
                 onClearCache = audioController::clearCache,
             )
         }

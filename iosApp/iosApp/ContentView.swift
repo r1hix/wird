@@ -18,8 +18,7 @@ struct ContentView: View {
                 .tag(0)
             QuranView(
                 store: quranStore,
-                audioStore: audioStore,
-                onOpenReciterSheet: { showAudioSheet = true }
+                audioStore: audioStore
             )
             .safeAreaInset(edge: .bottom, spacing: 0) { miniPlayerBar }
             .tabItem { Label("Quran", systemImage: "book") }
@@ -29,7 +28,7 @@ struct ContentView: View {
         .tint(Color("Accent"))
         .sheet(isPresented: $showAudioSheet) {
             AudioSettingsSheet(store: audioStore)
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
                 .presentationBackground(Color("Card"))
         }
         .task {
@@ -65,13 +64,8 @@ struct ContentView: View {
         if audioStore.state.isActive {
             AudioMiniPlayerBar(
                 state: audioStore.state,
-                onOpenCurrentSurah: {
-                    guard let surahId = audioStore.state.currentSurahId?.int32Value else { return }
-                    let ayah = audioStore.state.currentAyahNumber?.int32Value ?? 1
-                    selectedTab = 1
-                    quranStore.openSurah(id: surahId, ayah: ayah)
-                },
-                onOpenReciterSheet: { showAudioSheet = true },
+                onOpenAudioSettings: { showAudioSheet = true },
+                onCycleLoop: audioStore.cycleLoopMode,
                 onTogglePlayPause: audioStore.togglePlayPause,
                 onPrevious: audioStore.skipPrevious,
                 onNext: audioStore.skipNext,

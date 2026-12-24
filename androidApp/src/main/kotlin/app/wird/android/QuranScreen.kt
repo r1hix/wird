@@ -2,6 +2,7 @@ package app.wird.android
 
 import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,8 +22,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +38,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -45,7 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
@@ -71,7 +82,9 @@ import app.wird.shared.quran.QuranSettingsRepository
 import app.wird.shared.quran.QuranUiState
 import app.wird.shared.quran.QuranViewModel
 import app.wird.shared.quran.Surah
+import app.wird.shared.quran.TajweedParser
 import app.wird.shared.quran.TajweedRule
+import app.wird.shared.quran.TajweedSpan
 
 private const val BISMILLAH_UTHMANI = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
 private const val BISMILLAH_INDOPAK = "بِسۡمِ اللهِ الرَّحۡمٰنِ الرَّحِيۡمِ"
@@ -97,9 +110,9 @@ private fun tajweedColor(rule: TajweedRule, dark: Boolean, fallback: Color): Col
     TajweedRule.MADDAH_STRONG -> if (dark) Color(0xFFE86F7A) else Color(0xFFB52B3A)
 }
 
-private fun buildTajweedText(ayah: Ayah, dark: Boolean, primaryColor: Color): AnnotatedString =
+private fun buildTajweedText(spans: List<TajweedSpan>, dark: Boolean, primaryColor: Color): AnnotatedString =
     buildAnnotatedString {
-        ayah.tajweedSpans.forEach { span ->
+        spans.forEach { span ->
             withStyle(SpanStyle(color = tajweedColor(span.rule, dark, primaryColor))) {
                 append(span.text)
             }
@@ -111,7 +124,6 @@ private fun buildTajweedText(ayah: Ayah, dark: Boolean, primaryColor: Color): An
 fun QuranScreen(
     viewModel: QuranViewModel,
     audioController: AudioController,
-    onOpenReciterSheet: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
     val audioState by audioController.viewModel.uiState.collectAsState()
@@ -169,22 +181,19 @@ fun QuranScreen(
     if (showDisplay) {
         ModalBottomSheet(
             onDismissRequest = { showDisplay = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ) {
-            DisplaySheet(
+            ReadingSheet(
                 settings = state.settings,
-                audioState = audioState,
                 uthmaniFont = uthmaniFont,
                 indopakFont = indopakFont,
                 dark = dark,
                 onScript = viewModel::setScript,
-                onTajweed = viewModel::setTajweedEnabled,
                 onTranslation = viewModel::setShowTranslation,
+                onTajweed = viewModel::setTajweedEnabled,
                 onFontSize = viewModel::setFontSizeSp,
-                onOpenReciterSheet = {
-                    showDisplay = false
-                    onOpenReciterSheet()
-                },
+                onDone = { showDisplay = false },
             )
         }
     }
@@ -724,23 +733,11 @@ private fun QuranReaderView(
             ) {
                 if (surah.bismillahPre) {
                     item(key = "bismillah") {
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                            Text(
-                                text = if (settings.script == QuranScript.INDOPAK) BISMILLAH_INDOPAK else BISMILLAH_UTHMANI,
-                                color = scheme.onBackground,
-                                fontFamily = activeFont,
-                                fontSize = (settings.fontSizeSp * 0.95f).sp,
-                                lineHeight = (settings.fontSizeSp * 2.0f).sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 24.dp, vertical = 22.dp),
-                            )
-                        }
-                        HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 20.dp),
-                            thickness = 0.5.dp,
-                            color = scheme.outlineVariant,
+                        BismillahBanner(
+                            text = if (settings.script == QuranScript.INDOPAK) BISMILLAH_INDOPAK else BISMILLAH_UTHMANI,
+                            fontFamily = activeFont,
+                            fontSizeSp = settings.fontSizeSp,
+                            dark = dark,
                         )
                     }
                 }
@@ -811,6 +808,127 @@ private fun QuranReaderView(
 }
 
 @Composable
+private fun BismillahBanner(
+    text: String,
+    fontFamily: FontFamily,
+    fontSizeSp: Float,
+    dark: Boolean,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val ornament = if (dark) Color(0xFFC4AB75).copy(alpha = 0.62f) else Color(0xFFA68B56).copy(alpha = 0.72f)
+    val ornamentSoft = ornament.copy(alpha = ornament.alpha * 0.35f)
+    val textColor = if (dark) Color(0xFFE3CFA3) else Color(0xFF7D632E)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .matchParentSize(),
+        ) {
+            val w = size.width
+            val h = size.height
+            val cy = h / 2f
+            val sideInset = 34.dp.toPx()
+            val frameLeft = sideInset
+            val frameRight = w - sideInset
+            val frameW = (frameRight - frameLeft).coerceAtLeast(1f)
+            val corner = 12.dp.toPx()
+            val stroke = Stroke(width = 1.dp.toPx())
+
+            val leftLineEnd = (frameLeft - 14.dp.toPx()).coerceAtLeast(0f)
+            if (leftLineEnd > 0f) {
+                drawLine(
+                    brush = Brush.horizontalGradient(listOf(Color.Transparent, ornament), startX = 0f, endX = leftLineEnd),
+                    start = Offset(0f, cy),
+                    end = Offset(leftLineEnd, cy),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            val rightLineStart = (frameRight + 14.dp.toPx()).coerceAtMost(w)
+            if (w > rightLineStart) {
+                drawLine(
+                    brush = Brush.horizontalGradient(listOf(ornament, Color.Transparent), startX = rightLineStart, endX = w),
+                    start = Offset(rightLineStart, cy),
+                    end = Offset(w, cy),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+
+            fun drawFinial(xEdge: Float, dir: Float) {
+                val outer = Path().apply {
+                    moveTo(xEdge, cy - 18.dp.toPx())
+                    cubicTo(
+                        xEdge + dir * 7.dp.toPx(), cy - 17.dp.toPx(),
+                        xEdge + dir * 9.dp.toPx(), cy - 6.dp.toPx(),
+                        xEdge + dir * 15.dp.toPx(), cy,
+                    )
+                    cubicTo(
+                        xEdge + dir * 9.dp.toPx(), cy + 6.dp.toPx(),
+                        xEdge + dir * 7.dp.toPx(), cy + 17.dp.toPx(),
+                        xEdge, cy + 18.dp.toPx(),
+                    )
+                }
+                val inner = Path().apply {
+                    moveTo(xEdge + dir * 1.5.dp.toPx(), cy - 11.dp.toPx())
+                    cubicTo(
+                        xEdge + dir * 5.dp.toPx(), cy - 10.dp.toPx(),
+                        xEdge + dir * 6.dp.toPx(), cy - 4.dp.toPx(),
+                        xEdge + dir * 9.5.dp.toPx(), cy,
+                    )
+                    cubicTo(
+                        xEdge + dir * 6.dp.toPx(), cy + 4.dp.toPx(),
+                        xEdge + dir * 5.dp.toPx(), cy + 10.dp.toPx(),
+                        xEdge + dir * 1.5.dp.toPx(), cy + 11.dp.toPx(),
+                    )
+                    close()
+                }
+                drawPath(outer, color = ornamentSoft)
+                drawPath(outer, color = ornament, style = stroke)
+                drawPath(inner, color = ornament.copy(alpha = ornament.alpha * 0.6f))
+            }
+            drawFinial(frameLeft, -1f)
+            drawFinial(frameRight, 1f)
+
+            drawRoundRect(
+                color = ornamentSoft.copy(alpha = 0.08f),
+                topLeft = Offset(frameLeft, 0f),
+                size = Size(frameW, h),
+                cornerRadius = CornerRadius(corner, corner),
+            )
+            drawRoundRect(
+                color = ornament,
+                topLeft = Offset(frameLeft, 0f),
+                size = Size(frameW, h),
+                cornerRadius = CornerRadius(corner, corner),
+                style = stroke,
+            )
+        }
+
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Text(
+                text = text,
+                color = textColor,
+                fontFamily = fontFamily,
+                fontSize = (fontSizeSp * 0.88f).sp,
+                lineHeight = (fontSizeSp * 2.0f).sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 46.dp, vertical = 10.dp),
+            )
+        }
+    }
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 20.dp),
+        thickness = 0.5.dp,
+        color = scheme.outlineVariant,
+    )
+}
+
+@Composable
 private fun AyahRow(
     ayah: Ayah,
     settings: QuranSettings,
@@ -848,23 +966,6 @@ private fun AyahRow(
                     .background(if (isLastRead || isAudioActive) scheme.primaryContainer else scheme.surfaceContainer)
                     .padding(horizontal = 9.dp, vertical = 3.dp),
             )
-            Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .background(if (isAudioActive) scheme.primary else scheme.surfaceContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (isAudioPlaying) {
-                    PauseIcon(scheme.onPrimary, iconSize = 9.dp)
-                } else {
-                    PlayIcon(
-                        color = if (isAudioActive) scheme.onPrimary else scheme.onSurfaceVariant,
-                        iconSize = 9.dp,
-                    )
-                }
-            }
             if (ayah.sajdah) {
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -878,22 +979,45 @@ private fun AyahRow(
                 )
             }
             Spacer(Modifier.weight(1f))
-            Text(
-                text = if (isBookmarked) "Saved" else "Save",
-                color = if (isBookmarked) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.7f),
-                fontSize = 12.sp,
+            // Play button next to Bookmark icon on the right
+            Box(
                 modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(if (isAudioActive) scheme.primary else scheme.surfaceContainer)
+                    .clickable(onClick = onTap),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isAudioPlaying) {
+                    PauseIcon(scheme.onPrimary, iconSize = 10.dp)
+                } else {
+                    PlayIcon(
+                        color = if (isAudioActive) scheme.onPrimary else scheme.onSurfaceVariant,
+                        iconSize = 10.dp,
+                    )
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(if (isBookmarked) scheme.primaryContainer else Color.Transparent)
-                    .clickable(onClick = onToggleBookmark)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
+                    .clickable(onClick = onToggleBookmark),
+                contentAlignment = Alignment.Center,
+            ) {
+                BookmarkIcon(
+                    filled = isBookmarked,
+                    color = if (isBookmarked) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    iconSize = 16.dp,
+                )
+            }
         }
 
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             if (useTajweed) {
                 Text(
-                    text = buildTajweedText(ayah, dark, scheme.onBackground),
+                    text = buildTajweedText(ayah.tajweedSpans, dark, scheme.onBackground),
                     fontFamily = activeFont,
                     fontSize = settings.fontSizeSp.sp,
                     lineHeight = (settings.fontSizeSp * 2.0f).sp,
@@ -926,31 +1050,50 @@ private fun AyahRow(
 }
 
 @Composable
-private fun DisplaySheet(
+private fun ReadingSheet(
     settings: QuranSettings,
-    audioState: AudioPlaybackState,
     uthmaniFont: FontFamily,
     indopakFont: FontFamily,
     dark: Boolean,
     onScript: (QuranScript) -> Unit,
-    onTajweed: (Boolean) -> Unit,
     onTranslation: (Boolean) -> Unit,
+    onTajweed: (Boolean) -> Unit,
     onFontSize: (Float) -> Unit,
-    onOpenReciterSheet: () -> Unit,
+    onDone: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val activeFont = if (settings.script == QuranScript.INDOPAK) indopakFont else uthmaniFont
+    val useTajweed = settings.tajweedEnabled && settings.script == QuranScript.UTHMANI
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
             .padding(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
-        Text("Display", color = scheme.onSurface, fontSize = 20.sp, fontFamily = FontFamily.Serif)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Reading", color = scheme.onSurface, fontSize = 20.sp, fontFamily = FontFamily.Serif)
+            Text(
+                text = "Done",
+                color = scheme.primary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primaryContainer)
+                    .clickable(onClick = onDone)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            )
+        }
 
-        // Live preview
+        // Live preview (updates with script, font size, AND Tajweed colors)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -960,14 +1103,24 @@ private fun DisplaySheet(
             contentAlignment = Alignment.Center,
         ) {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Text(
-                    text = if (settings.script == QuranScript.INDOPAK) BISMILLAH_INDOPAK else BISMILLAH_UTHMANI,
-                    color = scheme.onBackground,
-                    fontFamily = activeFont,
-                    fontSize = (settings.fontSizeSp * 0.9f).sp,
-                    lineHeight = (settings.fontSizeSp * 2.0f).sp,
-                    textAlign = TextAlign.Center,
-                )
+                if (useTajweed) {
+                    Text(
+                        text = buildTajweedText(TajweedParser.bismillahSpans, dark, scheme.onBackground),
+                        fontFamily = activeFont,
+                        fontSize = (settings.fontSizeSp * 0.9f).sp,
+                        lineHeight = (settings.fontSizeSp * 2.0f).sp,
+                        textAlign = TextAlign.Center,
+                    )
+                } else {
+                    Text(
+                        text = if (settings.script == QuranScript.INDOPAK) BISMILLAH_INDOPAK else BISMILLAH_UTHMANI,
+                        color = scheme.onBackground,
+                        fontFamily = activeFont,
+                        fontSize = (settings.fontSizeSp * 0.9f).sp,
+                        lineHeight = (settings.fontSizeSp * 2.0f).sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
 
@@ -1004,6 +1157,25 @@ private fun DisplaySheet(
             }
         }
 
+        // Translation toggle (above Tajweed)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("English translation", color = scheme.onSurface, fontSize = 16.sp)
+                Text("Saheeh International", color = scheme.onSurfaceVariant, fontSize = 12.sp)
+            }
+            Switch(
+                checked = settings.showTranslation,
+                onCheckedChange = onTranslation,
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = scheme.primary,
+                    checkedThumbColor = scheme.onPrimary,
+                ),
+            )
+        }
+
         // Tajweed toggle
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1035,25 +1207,6 @@ private fun DisplaySheet(
             TajweedLegend(dark = dark)
         }
 
-        // Translation toggle
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("English translation", color = scheme.onSurface, fontSize = 16.sp)
-                Text("Saheeh International", color = scheme.onSurfaceVariant, fontSize = 12.sp)
-            }
-            Switch(
-                checked = settings.showTranslation,
-                onCheckedChange = onTranslation,
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = scheme.primary,
-                    checkedThumbColor = scheme.onPrimary,
-                ),
-            )
-        }
-
         // Font size slider
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1070,27 +1223,6 @@ private fun DisplaySheet(
                     inactiveTrackColor = scheme.outlineVariant,
                 ),
             )
-        }
-
-        // Audio reciter & cache shortcut
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(scheme.background)
-                .clickable(onClick = onOpenReciterSheet)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Reciter", color = scheme.onSurface, fontSize = 15.sp)
-                Text(
-                    "${audioState.reciter.displayName} · ${formatCacheBytes(audioState.cacheSizeBytes)} cached",
-                    color = scheme.onSurfaceVariant,
-                    fontSize = 12.sp,
-                )
-            }
-            Text("Change ›", color = scheme.primary, fontSize = 13.sp)
         }
     }
 }
