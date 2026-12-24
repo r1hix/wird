@@ -1,10 +1,18 @@
 package app.wird.android
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -108,40 +116,20 @@ private val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(Fo
 private val HijriFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
 private fun PrayerAlertMode.title(): String = when (this) {
-    PrayerAlertMode.FAJR_ADHAN -> "Fajr adhan (short)"
-    PrayerAlertMode.ADHAN -> "Adhan (short)"
-    PrayerAlertMode.SOUND -> "Default sound"
-    PrayerAlertMode.ALARM -> "Full alarm"
+    PrayerAlertMode.ADHAN -> "Adhan"
+    PrayerAlertMode.RINGTONE -> "Ringtone"
+    PrayerAlertMode.TONE -> "Tone"
     PrayerAlertMode.SILENT -> "Silent"
     PrayerAlertMode.OFF -> "Off"
 }
 
-private fun PrayerAlertMode.subtitle(): String? = when (this) {
-    PrayerAlertMode.FAJR_ADHAN -> "Short Fajr adhan, under 30s"
-    PrayerAlertMode.ADHAN -> "Short adhan, under 30s"
-    PrayerAlertMode.ALARM -> "Loops alarm sound until dismissed"
-    else -> null
-}
-
-private fun alertOptionsFor(prayer: PrayerName): List<PrayerAlertMode> =
-    if (prayer == PrayerName.FAJR) {
-        listOf(
-            PrayerAlertMode.FAJR_ADHAN,
-            PrayerAlertMode.ADHAN,
-            PrayerAlertMode.SOUND,
-            PrayerAlertMode.ALARM,
-            PrayerAlertMode.SILENT,
-            PrayerAlertMode.OFF,
-        )
-    } else {
-        listOf(
-            PrayerAlertMode.ADHAN,
-            PrayerAlertMode.SOUND,
-            PrayerAlertMode.ALARM,
-            PrayerAlertMode.SILENT,
-            PrayerAlertMode.OFF,
-        )
-    }
+private val AlertModeOptions = listOf(
+    PrayerAlertMode.ADHAN,
+    PrayerAlertMode.RINGTONE,
+    PrayerAlertMode.TONE,
+    PrayerAlertMode.SILENT,
+    PrayerAlertMode.OFF,
+)
 
 private fun formatTime(epochMillis: Long): String =
     TimeFormat.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
@@ -353,11 +341,21 @@ fun PrayerScreen(viewModel: PrayerViewModel) {
                 notificationsAllowed = notificationsAllowed,
                 notificationsDenied = notificationsDenied,
                 exactAlarmsAllowed = exactAlarmsAllowed,
+                onDismiss = { selectedAlertPrayer = null },
                 onOpenSettings = { PrayerNotificationScheduler.openNotificationSettings(context) },
                 onOpenExactAlarmSettings = { PrayerNotificationScheduler.openExactAlarmSettings(context) },
                 onSelectMode = { mode ->
                     viewModel.setPrayerAlertMode(prayer, mode)
                     if (mode != PrayerAlertMode.OFF) {
+                        requestNotificationPermissionIfNeeded()
+                    }
+                },
+                onSelectRingtone = { id, name ->
+                    viewModel.setPrayerRingtone(prayer, id, name)
+                },
+                onToggleIntrusiveAlarm = { enabled ->
+                    viewModel.setPrayerIntrusiveAlarm(prayer, enabled)
+                    if (enabled) {
                         requestNotificationPermissionIfNeeded()
                     }
                 },
@@ -1257,16 +1255,32 @@ private fun PrayerAlertSheet(
     notificationsAllowed: Boolean,
     notificationsDenied: Boolean,
     exactAlarmsAllowed: Boolean,
+    onDismiss: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenExactAlarmSettings: () -> Unit,
     onSelectMode: (PrayerAlertMode) -> Unit,
+    onSelectRingtone: (id: String, name: String) -> Unit,
+    onToggleIntrusiveAlarm: (Boolean) -> Unit,
     onSelectRemindBefore: (Int) -> Unit,
     onSelectBeforeSunrise: (Int) -> Unit,
     onApplyToAll: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val alertOptions = remember(prayer) { alertOptionsFor(prayer) }
+    val context = LocalContext.current
     var appliedBanner by remember { mutableStateOf(false) }
+
+    val ringtonePickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        @Suppress("DEPRECATION")
+        val uri: Uri? = result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+        if (uri != null) {
+            val title = RingtoneManager.getRingtone(context, uri)?.getTitle(context)
+                ?.takeIf { it.isNotBlank() } ?: "System ringtone"
+            onSelectRingtone(uri.toString(), title)
+        }
+    }
 
     LaunchedEffect(appliedBanner) {
         if (appliedBanner) {
@@ -1279,17 +1293,32 @@ private fun PrayerAlertSheet(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            SheetTitle("${prayer.title()} alert")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Text(
-                text = prayerTimeText,
-                color = scheme.onSurfaceVariant,
-                fontSize = 13.sp,
+                text = "${prayer.title()}, $prayerTimeText",
+                color = scheme.onSurface,
+                fontSize = 24.sp,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.SemiBold,
                 style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+            Text(
+                text = "Done",
+                color = scheme.primary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onDismiss)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
 
@@ -1299,13 +1328,12 @@ private fun PrayerAlertSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(scheme.primary.copy(alpha = 0.12f))
-                    .border(0.75.dp, scheme.primary.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "Notifications are turned off for Wird. Turn them on in Settings to receive prayer alerts.",
+                    text = "Notifications are turned off. Enable them in Settings.",
                     color = scheme.onSurface,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f),
@@ -1323,53 +1351,183 @@ private fun PrayerAlertSheet(
             }
         }
 
-        Text(
-            text = "Alert",
-            color = scheme.onSurfaceVariant,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        // Native pill bar: Adhan · Ringtone · Tone · Silent · Off
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(CircleShape)
+                .background(scheme.background)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AlertModeOptions.forEach { mode ->
+                val selected = config.mode == mode
+                Box(
+                    modifier = Modifier
+                        .weight(if (mode == PrayerAlertMode.RINGTONE) 1.25f else 1f)
+                        .clip(CircleShape)
+                        .background(if (selected) scheme.primary else Color.Transparent)
+                        .clickable { onSelectMode(mode) }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = mode.title(),
+                        color = if (selected) scheme.onPrimary else scheme.onSurface,
+                        fontSize = 13.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                    )
+                }
+            }
+        }
+
+        // Single grouped settings card matching mockup
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(scheme.background),
         ) {
-            alertOptions.forEachIndexed { idx, mode ->
-                SheetOptionRow(
-                    label = mode.title(),
-                    subtitle = mode.subtitle(),
-                    selected = config.mode == mode,
-                    onClick = { onSelectMode(mode) },
+            if (config.mode == PrayerAlertMode.RINGTONE) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 56.dp)
+                        .clickable {
+                            val currentUri = if (config.ringtoneId.startsWith("content://")) {
+                                runCatching { Uri.parse(config.ringtoneId) }.getOrNull()
+                            } else {
+                                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                            }
+                            val picker = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                putExtra(
+                                    RingtoneManager.EXTRA_RINGTONE_TYPE,
+                                    RingtoneManager.TYPE_RINGTONE or RingtoneManager.TYPE_ALARM,
+                                )
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Choose ringtone")
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                                if (currentUri != null) {
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, currentUri)
+                                }
+                            }
+                            ringtonePickerLauncher.launch(picker)
+                        }
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Ringtone",
+                        color = scheme.onSurface,
+                        fontSize = 16.sp,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = config.ringtoneName,
+                            color = scheme.primary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        ChevronDownIcon(color = scheme.primary, modifier = Modifier.size(12.dp))
+                    }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = scheme.outlineVariant,
                 )
-                if (idx < alertOptions.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        thickness = 0.5.dp,
-                        color = scheme.outlineVariant,
+            }
+
+            // Intrusive alarm toggle row
+            val switchEnabled = config.supportsSound
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 64.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp)
+                        .alpha(if (switchEnabled) 1f else 0.5f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "Intrusive alarm",
+                        color = scheme.onSurface,
+                        fontSize = 16.sp,
+                    )
+                    Text(
+                        text = "Full screen, rings even on silent",
+                        color = scheme.onSurfaceVariant,
+                        fontSize = 13.sp,
                     )
                 }
+                Switch(
+                    checked = config.intrusiveAlarm && switchEnabled,
+                    onCheckedChange = onToggleIntrusiveAlarm,
+                    enabled = switchEnabled,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = scheme.primary,
+                        checkedThumbColor = scheme.onPrimary,
+                    ),
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                thickness = 0.5.dp,
+                color = scheme.outlineVariant,
+            )
+
+            ReminderDropdownRow(
+                label = "Remind before ${prayer.title()}",
+                selectedMinutes = config.remindBeforeMinutes,
+                onSelect = onSelectRemindBefore,
+            )
+
+            if (prayer == PrayerName.FAJR) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    thickness = 0.5.dp,
+                    color = scheme.outlineVariant,
+                )
+                ReminderDropdownRow(
+                    label = "Remind before sunrise",
+                    selectedMinutes = config.remindBeforeSunriseMinutes,
+                    onSelect = onSelectBeforeSunrise,
+                )
             }
         }
 
         if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            config.mode == PrayerAlertMode.ALARM &&
+            config.isAlarmActive &&
             !exactAlarmsAllowed
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(scheme.background)
-                    .border(0.75.dp, scheme.outlineVariant, RoundedCornerShape(14.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    text = "Allow exact alarms so prayer alarms fire on the minute.",
+                    text = "Allow exact alarms so alarms fire on the minute.",
                     color = scheme.onSurfaceVariant,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f),
@@ -1387,93 +1545,86 @@ private fun PrayerAlertSheet(
             }
         }
 
-        ReminderChipRow(
-            title = "Remind me before",
-            selectedMinutes = config.remindBeforeMinutes,
-            onSelect = onSelectRemindBefore,
-        )
-
-        if (prayer == PrayerName.FAJR) {
-            ReminderChipRow(
-                title = "Before sunrise",
-                selectedMinutes = config.remindBeforeSunriseMinutes,
-                onSelect = onSelectBeforeSunrise,
-            )
-        }
-
-        Spacer(Modifier.height(4.dp))
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(scheme.primary)
-                .clickable {
-                    onApplyToAll()
-                    appliedBanner = true
-                },
+                .padding(top = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = if (appliedBanner) "Applied to all prayers" else "Apply to all prayers",
-                color = scheme.onPrimary,
-                fontSize = 15.sp,
+                text = if (appliedBanner) "Applied to all prayers" else "Use for all prayers",
+                color = scheme.primary,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
-            )
-        }
-
-        if (prayer == PrayerName.FAJR && config.mode == PrayerAlertMode.FAJR_ADHAN) {
-            Text(
-                text = "Other prayers will use the standard short adhan. Before sunrise stays on Fajr only.",
-                color = scheme.onSurfaceVariant,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 4.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        onApplyToAll()
+                        appliedBanner = true
+                    }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
     }
 }
 
 @Composable
-private fun ReminderChipRow(
-    title: String,
+private fun ReminderDropdownRow(
+    label: String,
     selectedMinutes: Int,
     onSelect: (Int) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var expanded by remember { mutableStateOf(false) }
+    val valueText = if (selectedMinutes == 0) "Off" else "$selectedMinutes min"
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .clickable { expanded = true }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
         Text(
-            text = title,
-            color = scheme.onSurfaceVariant,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+            text = label,
+            color = scheme.onSurface,
+            fontSize = 16.sp,
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ALLOWED_REMINDER_MINUTES.forEach { minutes ->
-                val selected = selectedMinutes == minutes
-                val label = if (minutes == 0) "Off" else "${minutes}m"
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 42.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) scheme.primary.copy(alpha = 0.16f) else scheme.background)
-                        .border(
-                            width = if (selected) 1.2.dp else 0.75.dp,
-                            color = if (selected) scheme.primary else scheme.outlineVariant,
-                            shape = RoundedCornerShape(12.dp),
-                        )
-                        .clickable { onSelect(minutes) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = label,
-                        color = if (selected) scheme.primary else scheme.onSurface,
-                        fontSize = 14.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
+        Box {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = valueText,
+                    color = scheme.primary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                )
+                ChevronDownIcon(color = scheme.primary, modifier = Modifier.size(12.dp))
+            }
+            DropdownMenu(
+                expanded = expanded,
+                onDismissRequest = { expanded = false },
+                containerColor = scheme.surfaceContainer,
+            ) {
+                ALLOWED_REMINDER_MINUTES.forEach { minutes ->
+                    val optionLabel = if (minutes == 0) "Off" else "$minutes min"
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = optionLabel,
+                                color = if (minutes == selectedMinutes) scheme.primary else scheme.onSurface,
+                                fontWeight = if (minutes == selectedMinutes) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelect(minutes)
+                        },
                     )
                 }
             }
