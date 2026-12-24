@@ -12,10 +12,10 @@ A local-first, zero-bloat Quran, prayer times, and Qibla app built with **Kotlin
 ## Tech Stack
 
 ### `:shared` (Kotlin Multiplatform)
-- **Prayer & Qibla Engine:** `com.batoulapps.adhan:adhan2` (offline astronomical calculations, configurable calculation methods including custom Jaafri / Twelver [Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha], Hanafi/Shafi'i Asr madhab, Qibla bearing, Sunnah night thirds, and `nextScheduleEvent` including Sunrise for widgets).
+- **Prayer & Qibla Engine:** `com.batoulapps.adhan:adhan2` (offline astronomical calculations, configurable calculation methods including custom Ja'fari / Ithna Ashari [Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha], Hanafi / Standard Asr madhab, Qibla bearing, Sunnah night thirds, `PrayerProgress` + six-state `SkyPhase`, and `nextScheduleEvent` including Sunrise for widgets).
 - **Local Database:** `Room 3 KMP` + `BundledSQLiteDriver` backed by a pre-populated `quran.db` (~4 MB) built from Tarteel's **Quranic Universal Library (QUL)** datasets (Uthmani KFGQPC Hafs, Tajweed markup, IndoPak Nastaleeq, Saheeh International English translation).
-- **Preferences:** `Multiplatform Settings` (coordinates, calculation method, madhab, selected font/script, Tajweed toggle, reciter, last-read position).
-- **Audio & Caching:** `Okio` + `Ktor` client for mapping `(surah, ayah)` to EveryAyah CDN streams and caching played Surahs locally. Active playback automatically updates the persisted **Continue Reading** ayah.
+- **Preferences:** `Multiplatform Settings` (coordinates, calculation method, madhab, selected font/script, Tajweed toggle, translation toggle, reciter, playback speed, loop mode, last-read position).
+- **Audio & Caching:** `Okio` + `Ktor` client for mapping `(surah, ayah)` to EveryAyah CDN streams, silent background Surah caching, persisted `PlaybackSpeed` (`1×`, `1.5×`, `2×`), and `LoopMode` (`Off`, `Surah`, `Ayah`). Active playback automatically updates the persisted **Continue Reading** ayah.
 - **Swift Interop:** `Touchlab SKIE` (`StateFlow` -> Swift `AsyncSequence`, `suspend` -> `async`, exhaustive sealed enums; build telemetry disabled).
 
 ### `:iosApp` (SwiftUI)
@@ -76,9 +76,9 @@ islam-app/
 
 ---
 
-## MVP Scope (v1)
+## MVP Scope (v1) — Complete
 
-- **Prayer Dashboard:** Today's 5 prayers + Sunrise/Tahajjud, live countdown to next prayer, 1-tap switcher for calculation method (Karachi, MWL, ISNA, Umm Al-Qura, Dubai, Egyptian, Jaafri (Twelver) — Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha) and Asr school (Hanafi vs. Shafi'i; Jaafri typically pairs with Shafi'i), plus Qibla compass.
-- **Quran Reader:** Fast Surah/Juz/Saved jump, live toggle between Uthmani and IndoPak Nastaleeq fonts, Tajweed color highlighting, font size slider, toggleable Saheeh International English translation, offline search, and automatic last-read resume.
-- **Ayah Audio:** Tap any ayah to play from that verse onward, auto-scroll active verse, background playback, automatic local caching of streamed Surahs, and automatic **Continue Reading** updates as audio advances.
+- **Prayer Dashboard:** Hijri date header, Qibla bearing pill, hero card with six-state time-of-day mosque arch (stars, sun arc, Hijri lunar phase), live interval & last-third-of-night progress bar, 5 obligatory prayer rows with active-prayer highlight and Sunrise/last-third subtitles, calculation method switcher (Karachi, MWL, ISNA, Umm Al-Qura, Dubai, Egyptian, **Ja'fari (Ithna Ashari)** — Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha) and Asr school (**Hanafi** vs. **Standard**), plus Qibla compass.
+- **Quran Reader:** Fast Surah/Juz/Saved jump, ornamental Bismillah banner, right-aligned Arabic with per-ayah Play and Bookmark icons, `Reading` sheet with `Done` button, Uthmani vs. IndoPak Nastaleeq toggle, Tajweed color highlighting with live preview, Saheeh International English translation, font size slider, offline search, and automatic last-read resume.
+- **Ayah Audio:** Tap any ayah (or its Play icon) to play from that verse onward, auto-scroll active verse, background playback, mini player with Loop button (`Off` / `Surah` / `Ayah`), tap-to-open Audio sheet with Speed (`1×`, `1.5×`, `2×`), Loop, Reciter, and Audio storage management, silent background Surah caching, and automatic **Continue Reading** updates as audio advances.
 - **Widgets (iOS & Android):** Home Screen (and iOS Lock Screen) **Next Prayer** widget (including Sunrise) and **Read Quran** widget. Lock-screen audio controls use each platform's native media player (iOS Now Playing / Android Media3 session notification).
