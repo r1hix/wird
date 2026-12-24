@@ -152,7 +152,7 @@ final class PrayerStore {
         let cfg = state.notifications.forPrayer(prayer: prayer)
         viewModel.setPrayerAlertMode(prayer: prayer, mode: mode)
         if mode != .off {
-            let needsAlarm = cfg.intrusiveAlarm && (mode == .adhan || mode == .ringtone || mode == .tone)
+            let needsAlarm = cfg.intrusiveAlarm && mode == .ringtone
             requestPermissionsIfNeeded(includeAlarm: needsAlarm)
         }
     }

@@ -259,7 +259,7 @@ final class PrayerNotificationScheduler {
         case .silent, .off:
             return nil
         case .tone:
-            return .default
+            return bundledNotificationSound("tone") ?? .default
         case .adhan:
             if item.prayer == .fajr, let fajr = bundledNotificationSound("fajr_adhan_short") {
                 return fajr
