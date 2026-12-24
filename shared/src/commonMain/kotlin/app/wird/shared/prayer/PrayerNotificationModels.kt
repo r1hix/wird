@@ -54,15 +54,13 @@ data class PrayerAlertConfig(
     /** Fajr-only: minutes before Sunrise (0 = off, otherwise 10, 15 or 30). */
     val remindBeforeSunriseMinutes: Int = 0,
 ) {
-    /** True when the mode produces sound (and therefore supports [intrusiveAlarm]). */
-    val supportsSound: Boolean
-        get() = mode == PrayerAlertMode.ADHAN ||
-            mode == PrayerAlertMode.RINGTONE ||
-            mode == PrayerAlertMode.TONE
+    /** True when the mode supports [intrusiveAlarm] (currently [PrayerAlertMode.RINGTONE]). */
+    val supportsIntrusiveAlarm: Boolean
+        get() = mode == PrayerAlertMode.RINGTONE
 
     /** True when an intrusive alarm should actually be scheduled for this prayer. */
     val isAlarmActive: Boolean
-        get() = intrusiveAlarm && supportsSound
+        get() = intrusiveAlarm && supportsIntrusiveAlarm
 
     /** True when either the prayer-time alert or a reminder is active for [prayer]. */
     fun isEnabledFor(prayer: PrayerName): Boolean =

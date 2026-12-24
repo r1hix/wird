@@ -65,7 +65,7 @@ class PrayerNotificationTest {
     }
 
     @Test
-    fun intrusiveAlarmIsInactiveForSilentAndOffModes() {
+    fun intrusiveAlarmIsActiveOnlyForRingtoneMode() {
         val repo = PrayerNotificationSettingsRepository(MapSettings())
         repo.setIntrusiveAlarm(PrayerName.ASR, true)
         repo.setAlertMode(PrayerName.ASR, PrayerAlertMode.OFF)
@@ -75,10 +75,10 @@ class PrayerNotificationTest {
         assertFalse(repo.settings.value.forPrayer(PrayerName.ASR).isAlarmActive)
 
         repo.setAlertMode(PrayerName.ASR, PrayerAlertMode.TONE)
-        assertTrue(repo.settings.value.forPrayer(PrayerName.ASR).isAlarmActive)
+        assertFalse(repo.settings.value.forPrayer(PrayerName.ASR).isAlarmActive)
 
         repo.setAlertMode(PrayerName.ASR, PrayerAlertMode.ADHAN)
-        assertTrue(repo.settings.value.forPrayer(PrayerName.ASR).isAlarmActive)
+        assertFalse(repo.settings.value.forPrayer(PrayerName.ASR).isAlarmActive)
 
         repo.setAlertMode(PrayerName.ASR, PrayerAlertMode.RINGTONE)
         assertTrue(repo.settings.value.forPrayer(PrayerName.ASR).isAlarmActive)
@@ -135,7 +135,7 @@ class PrayerNotificationTest {
     @Test
     fun plannerRespectsIosCapSortsChronologicallyAndSetsAlarmFlag() {
         val repo = PrayerNotificationSettingsRepository(MapSettings())
-        repo.setAlertMode(PrayerName.FAJR, PrayerAlertMode.ADHAN)
+        repo.setAlertMode(PrayerName.FAJR, PrayerAlertMode.RINGTONE)
         repo.setIntrusiveAlarm(PrayerName.FAJR, true)
         repo.setRemindBefore(PrayerName.FAJR, 15)
         repo.setRemindBeforeSunrise(10)
