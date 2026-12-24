@@ -46,6 +46,8 @@ private extension Color {
 
 struct QuranView: View {
     let store: QuranStore
+    let audioStore: AudioStore
+    let onOpenReciterSheet: () -> Void
     @Environment(\.colorScheme) private var colorScheme
     @State private var showSearch = false
     @State private var showDisplay = false
@@ -59,13 +61,29 @@ struct QuranView: View {
                 QuranReaderView(
                     reader: reader,
                     settings: store.state.settings,
+                    audioState: audioStore.state,
                     bookmarkedIds: store.state.bookmarkedAyahIds,
                     isDark: isDark,
                     onBack: store.closeReader,
                     onDisplay: { showDisplay = true },
+                    onPlaySurah: {
+                        if audioStore.state.isActive && audioStore.state.currentSurahId?.int32Value == reader.surah.id {
+                            audioStore.togglePlayPause()
+                        } else {
+                            audioStore.playSurah(reader.surah, startAyah: 1)
+                        }
+                    },
                     onToggleBookmark: store.toggleBookmark,
-                    onMarkLastRead: { ayah in
+                    onPlayAyah: { ayah in
                         store.markLastRead(surahId: reader.surah.id, ayahNumber: ayah.ayahNumber)
+                        if audioStore.state.isActive &&
+                            audioStore.state.currentSurahId?.int32Value == reader.surah.id &&
+                            audioStore.state.currentAyahNumber?.int32Value == ayah.ayahNumber
+                        {
+                            audioStore.togglePlayPause()
+                        } else {
+                            audioStore.playSurah(reader.surah, startAyah: ayah.ayahNumber)
+                        }
                     },
                     onAdjacentSurah: store.openAdjacentSurah
                 )
@@ -81,9 +99,17 @@ struct QuranView: View {
             }
         }
         .sheet(isPresented: $showDisplay) {
-            DisplaySheet(store: store, isDark: isDark)
-                .presentationDetents([.medium, .large])
-                .presentationBackground(Color("Card"))
+            DisplaySheet(
+                store: store,
+                audioStore: audioStore,
+                isDark: isDark,
+                onOpenReciterSheet: {
+                    showDisplay = false
+                    onOpenReciterSheet()
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationBackground(Color("Card"))
         }
         .sheet(isPresented: $showSearch, onDismiss: store.clearSearch) {
             SearchSheet(store: store) { surahId, ayahNumber in
@@ -360,16 +386,20 @@ private struct QuranIndexView: View {
 private struct QuranReaderView: View {
     let reader: QuranReaderState
     let settings: QuranSettings
+    let audioState: AudioPlaybackState
     let bookmarkedIds: Set<KotlinInt>
     let isDark: Bool
     let onBack: () -> Void
     let onDisplay: () -> Void
+    let onPlaySurah: () -> Void
     let onToggleBookmark: (Ayah) -> Void
-    let onMarkLastRead: (Ayah) -> Void
+    let onPlayAyah: (Ayah) -> Void
     let onAdjacentSurah: (Int32) -> Void
 
     var body: some View {
         let surah = reader.surah
+        let isThisSurahActive = audioState.isActive && audioState.currentSurahId?.int32Value == surah.id
+
         VStack(spacing: 0) {
             HStack {
                 Button(action: onBack) {
@@ -391,18 +421,31 @@ private struct QuranReaderView: View {
                         .foregroundStyle(Color("SecondaryText"))
                 }
                 Spacer()
-                Button(action: onDisplay) {
-                    Text("Aa")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(settings.tajweedEnabled ? Color("Accent") : Color("PrimaryText"))
-                        .padding(.horizontal, 13)
-                        .padding(.vertical, 7)
-                        .background(
-                            settings.tajweedEnabled ? Color("Accent").opacity(0.15) : Color("Card"),
-                            in: Capsule()
-                        )
+                HStack(spacing: 8) {
+                    Button(action: onPlaySurah) {
+                        ZStack {
+                            Circle()
+                                .fill(isThisSurahActive ? Color("Accent") : Color("Card"))
+                                .frame(width: 32, height: 32)
+                            Image(systemName: (isThisSurahActive && audioState.isPlaying) ? "pause.fill" : "play.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(isThisSurahActive ? Color("Background") : Color("Accent"))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    Button(action: onDisplay) {
+                        Text("Aa")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(settings.tajweedEnabled ? Color("Accent") : Color("PrimaryText"))
+                            .padding(.horizontal, 13)
+                            .padding(.vertical, 7)
+                            .background(
+                                settings.tajweedEnabled ? Color("Accent").opacity(0.15) : Color("Card"),
+                                in: Capsule()
+                            )
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -435,8 +478,15 @@ private struct QuranReaderView: View {
                             ForEach(Array(reader.ayahs.enumerated()), id: \.element.id) { idx, ayah in
                                 let isBookmarked = bookmarkedIds.contains(KotlinInt(int: ayah.id))
                                 let isLastRead = settings.lastReadSurahId == surah.id && settings.lastReadAyahNumber == ayah.ayahNumber
-                                ayahRow(ayah, isBookmarked: isBookmarked, isLastRead: isLastRead)
-                                    .id(ayah.ayahNumber)
+                                let isAudioActive = isThisSurahActive && audioState.currentAyahNumber?.int32Value == ayah.ayahNumber
+                                ayahRow(
+                                    ayah,
+                                    isBookmarked: isBookmarked,
+                                    isLastRead: isLastRead,
+                                    isAudioActive: isAudioActive,
+                                    isAudioPlaying: isAudioActive && audioState.isPlaying
+                                )
+                                .id(ayah.ayahNumber)
                                 if idx < reader.ayahs.count - 1 {
                                     divider
                                 }
@@ -461,6 +511,14 @@ private struct QuranReaderView: View {
                             proxy.scrollTo(reader.initialAyahNumber, anchor: .top)
                         }
                     }
+                    .onChange(of: audioState.currentAyahNumber) { _, newAyah in
+                        guard let ayahNum = newAyah?.int32Value,
+                              audioState.isActive,
+                              audioState.currentSurahId?.int32Value == surah.id else { return }
+                        withAnimation(.easeInOut(duration: 0.25)) {
+                            proxy.scrollTo(ayahNum, anchor: .center)
+                        }
+                    }
                     .onAppear {
                         if reader.initialAyahNumber > 1 && !reader.ayahs.isEmpty {
                             proxy.scrollTo(reader.initialAyahNumber, anchor: .top)
@@ -471,18 +529,32 @@ private struct QuranReaderView: View {
         }
     }
 
-    private func ayahRow(_ ayah: Ayah, isBookmarked: Bool, isLastRead: Bool) -> some View {
+    private func ayahRow(
+        _ ayah: Ayah,
+        isBookmarked: Bool,
+        isLastRead: Bool,
+        isAudioActive: Bool,
+        isAudioPlaying: Bool
+    ) -> some View {
         let size = CGFloat(settings.fontSizeSp)
         let useTajweed = settings.tajweedEnabled && settings.script == .uthmani
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Text("\(ayah.ayahNumber)")
-                    .font(.system(size: 12, weight: isLastRead ? .semibold : .regular))
-                    .foregroundStyle(isLastRead ? Color("Accent") : Color("SecondaryText"))
+                    .font(.system(size: 12, weight: (isLastRead || isAudioActive) ? .semibold : .regular))
+                    .foregroundStyle((isLastRead || isAudioActive) ? Color("Accent") : Color("SecondaryText"))
                     .padding(.horizontal, 9)
                     .padding(.vertical, 3)
-                    .background(isLastRead ? Color("Accent").opacity(0.15) : Color("Card"), in: Capsule())
+                    .background((isLastRead || isAudioActive) ? Color("Accent").opacity(0.15) : Color("Card"), in: Capsule())
+                ZStack {
+                    Circle()
+                        .fill(isAudioActive ? Color("Accent") : Color("Card"))
+                        .frame(width: 22, height: 22)
+                    Image(systemName: isAudioPlaying ? "pause.fill" : "play.fill")
+                        .font(.system(size: 8))
+                        .foregroundStyle(isAudioActive ? Color("Background") : Color("SecondaryText"))
+                }
                 if ayah.sajdah {
                     Text("Sajdah")
                         .font(.system(size: 11))
@@ -527,8 +599,9 @@ private struct QuranReaderView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 18)
+        .background(isAudioActive ? Color("Accent").opacity(0.08) : .clear)
         .contentShape(Rectangle())
-        .onTapGesture { onMarkLastRead(ayah) }
+        .onTapGesture { onPlayAyah(ayah) }
     }
 
     private func navPill(_ title: String, action: @escaping () -> Void) -> some View {
@@ -553,7 +626,9 @@ private struct QuranReaderView: View {
 
 private struct DisplaySheet: View {
     let store: QuranStore
+    let audioStore: AudioStore
     let isDark: Bool
+    let onOpenReciterSheet: () -> Void
 
     var body: some View {
         let settings = store.state.settings
@@ -653,6 +728,27 @@ private struct DisplaySheet: View {
                     )
                     .tint(Color("Accent"))
                 }
+
+                Button(action: onOpenReciterSheet) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Reciter")
+                                .font(.system(size: 15))
+                                .foregroundStyle(Color("PrimaryText"))
+                            Text("\(audioStore.state.reciter.displayName) · \(formatCacheBytes(audioStore.state.cacheSizeBytes)) cached")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color("SecondaryText"))
+                        }
+                        Spacer()
+                        Text("Change ›")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color("Accent"))
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .background(Color("Background"), in: RoundedRectangle(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
             }
             .padding(24)
         }

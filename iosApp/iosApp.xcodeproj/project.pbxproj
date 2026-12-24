@@ -37,9 +37,11 @@
 		8BD0B2416E05CCC68CE282BB /* PrayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19BD86E21937BF683CF6D61F /* PrayerView.swift */; };
 		8C602D89A7BF272CA8BF352E /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6244DC99F8AADBC58385675F /* WidgetKit.framework */; };
 		983317845D4ABF205A177C7F /* PrayerStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E6231B7C040B047F842AE5C /* PrayerStore.swift */; };
+		B56C29B2F2FC12A97C2FCA9E /* AudioMiniPlayerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44FEA04955E62140B48DD9F4 /* AudioMiniPlayerView.swift */; };
 		D583F9F6976295F2ED6A199E /* WirdWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5F1EA7EDB3DCC9327A68ED2D /* WirdWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D971F59AC109FDEC73389E08 /* WirdApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE2B1EE687D1C6E8C14CFEED /* WirdApp.swift */; };
 		E4DE6AFF58831FE7F09D4A08 /* WirdWidgetsBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 945F31CE318EDDA1293DC836 /* WirdWidgetsBundle.swift */; };
+		E8ABD00B3A068AD3F22EE039 /* AudioStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C20C706E201869CB17210B68 /* AudioStore.swift */; };
 		EBAFAEDD9CE5A3C25C579A6A /* Shared.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = 19E9DA16F9E321C262219D5C /* Shared.xcframework */; };
 		F6414DED145CCE08236A0DB8 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0CCEBE8126A19D1CEC3A6341 /* SwiftUI.framework */; };
 /* End PBXBuildFile section */
@@ -88,6 +90,7 @@
 		19BD86E21937BF683CF6D61F /* PrayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrayerView.swift; sourceTree = "<group>"; };
 		19E9DA16F9E321C262219D5C /* Shared.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Shared.xcframework; path = "../shared/build/XCFrameworks/$(CONFIGURATION:lowercase)/Shared.xcframework"; sourceTree = "<group>"; };
 		20F060C749190CE602B97322 /* Uthmani.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = Uthmani.ttf; sourceTree = "<group>"; };
+		44FEA04955E62140B48DD9F4 /* AudioMiniPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioMiniPlayerView.swift; sourceTree = "<group>"; };
 		5F1EA7EDB3DCC9327A68ED2D /* WirdWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = WirdWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		6244DC99F8AADBC58385675F /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		6FBDFDF683C4B710E753540B /* QuranView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuranView.swift; sourceTree = "<group>"; };
@@ -101,6 +104,7 @@
 		B083485EEE2337629CF3C78E /* quran.db */ = {isa = PBXFileReference; path = quran.db; sourceTree = "<group>"; };
 		C117AD187833E2513BD2F553 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C1E39B033400C07DF804CC7C /* WirdLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirdLiveActivity.swift; sourceTree = "<group>"; };
+		C20C706E201869CB17210B68 /* AudioStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioStore.swift; sourceTree = "<group>"; };
 		CE8509E5A49E4A5CAAEB3ADB /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		EE2B1EE687D1C6E8C14CFEED /* WirdApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WirdApp.swift; sourceTree = "<group>"; };
 		F543015C899423D4B01CEB2E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -133,6 +137,8 @@
 			isa = PBXGroup;
 			children = (
 				F543015C899423D4B01CEB2E /* Assets.xcassets */,
+				44FEA04955E62140B48DD9F4 /* AudioMiniPlayerView.swift */,
+				C20C706E201869CB17210B68 /* AudioStore.swift */,
 				CE8509E5A49E4A5CAAEB3ADB /* ContentView.swift */,
 				C117AD187833E2513BD2F553 /* Info.plist */,
 				7E6231B7C040B047F842AE5C /* PrayerStore.swift */,
@@ -366,6 +372,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B56C29B2F2FC12A97C2FCA9E /* AudioMiniPlayerView.swift in Sources */,
+				E8ABD00B3A068AD3F22EE039 /* AudioStore.swift in Sources */,
 				56B0305B5D3847FC6B326502 /* ContentView.swift in Sources */,
 				983317845D4ABF205A177C7F /* PrayerStore.swift in Sources */,
 				8BD0B2416E05CCC68CE282BB /* PrayerView.swift in Sources */,

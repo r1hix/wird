@@ -37,10 +37,17 @@ kotlin {
             implementation(libs.room3.runtime)
             implementation(libs.sqlite.bundled)
         }
+        androidMain.dependencies {
+            implementation(libs.ktor.client.android)
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
+        }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.multiplatform.settings.test)
+            implementation(libs.okio.fakefilesystem)
         }
     }
 }

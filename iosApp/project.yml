@@ -44,6 +44,8 @@ targets:
         CFBundleDisplayName: Wird
         UILaunchScreen: {}
         NSSupportsLiveActivities: true
+        UIBackgroundModes:
+          - audio
         NSLocationWhenInUseUsageDescription: Wird uses your location once, on request, to calculate local prayer times and the Qibla direction. It never leaves your device.
         UIAppFonts:
           - Uthmani.ttf
