@@ -59,6 +59,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.wird.shared.audio.AudioPlaybackState
 import app.wird.shared.quran.Ayah
 import app.wird.shared.quran.Bookmark
 import app.wird.shared.quran.JuzSummary
@@ -107,8 +108,13 @@ private fun buildTajweedText(ayah: Ayah, dark: Boolean, primaryColor: Color): An
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QuranScreen(viewModel: QuranViewModel) {
+fun QuranScreen(
+    viewModel: QuranViewModel,
+    audioController: AudioController,
+    onOpenReciterSheet: () -> Unit,
+) {
     val state by viewModel.uiState.collectAsState()
+    val audioState by audioController.viewModel.uiState.collectAsState()
     val (uthmaniFont, indopakFont) = rememberQuranFonts()
     val dark = isSystemInDarkTheme()
     var showSearch by remember { mutableStateOf(false) }
@@ -120,14 +126,32 @@ fun QuranScreen(viewModel: QuranViewModel) {
         QuranReaderView(
             reader = reader,
             settings = state.settings,
+            audioState = audioState,
             bookmarkedIds = state.bookmarkedAyahIds,
             uthmaniFont = uthmaniFont,
             indopakFont = indopakFont,
             dark = dark,
             onBack = { viewModel.closeReader() },
             onDisplay = { showDisplay = true },
+            onPlaySurah = {
+                if (audioState.isActive && audioState.currentSurahId == reader.surah.id) {
+                    audioController.togglePlayPause()
+                } else {
+                    audioController.playSurah(reader.surah, 1)
+                }
+            },
             onToggleBookmark = viewModel::toggleBookmark,
-            onMarkLastRead = { ayah -> viewModel.markLastRead(reader.surah.id, ayah.ayahNumber) },
+            onPlayAyah = { ayah ->
+                viewModel.markLastRead(reader.surah.id, ayah.ayahNumber)
+                if (audioState.isActive &&
+                    audioState.currentSurahId == reader.surah.id &&
+                    audioState.currentAyahNumber == ayah.ayahNumber
+                ) {
+                    audioController.togglePlayPause()
+                } else {
+                    audioController.playSurah(reader.surah, ayah.ayahNumber)
+                }
+            },
             onAdjacentSurah = viewModel::openAdjacentSurah,
         )
     } else {
@@ -149,6 +173,7 @@ fun QuranScreen(viewModel: QuranViewModel) {
         ) {
             DisplaySheet(
                 settings = state.settings,
+                audioState = audioState,
                 uthmaniFont = uthmaniFont,
                 indopakFont = indopakFont,
                 dark = dark,
@@ -156,6 +181,10 @@ fun QuranScreen(viewModel: QuranViewModel) {
                 onTajweed = viewModel::setTajweedEnabled,
                 onTranslation = viewModel::setShowTranslation,
                 onFontSize = viewModel::setFontSizeSp,
+                onOpenReciterSheet = {
+                    showDisplay = false
+                    onOpenReciterSheet()
+                },
             )
         }
     }
@@ -576,20 +605,23 @@ private fun BookmarkRow(bookmark: Bookmark, uthmaniFont: FontFamily, onOpen: () 
 private fun QuranReaderView(
     reader: QuranReaderState,
     settings: QuranSettings,
+    audioState: AudioPlaybackState,
     bookmarkedIds: Set<Int>,
     uthmaniFont: FontFamily,
     indopakFont: FontFamily,
     dark: Boolean,
     onBack: () -> Unit,
     onDisplay: () -> Unit,
+    onPlaySurah: () -> Unit,
     onToggleBookmark: (Ayah) -> Unit,
-    onMarkLastRead: (Ayah) -> Unit,
+    onPlayAyah: (Ayah) -> Unit,
     onAdjacentSurah: (Int) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val surah = reader.surah
     val activeFont = if (settings.script == QuranScript.INDOPAK) indopakFont else uthmaniFont
     val listState = rememberLazyListState()
+    val isThisSurahActive = audioState.isActive && audioState.currentSurahId == surah.id
 
     LaunchedEffect(surah.id, reader.initialAyahNumber, reader.ayahs.size) {
         if (reader.ayahs.isNotEmpty() && reader.initialAyahNumber > 1) {
@@ -598,6 +630,15 @@ private fun QuranReaderView(
             listState.scrollToItem(target)
         } else if (reader.ayahs.isNotEmpty()) {
             listState.scrollToItem(0)
+        }
+    }
+
+    LaunchedEffect(audioState.currentSurahId, audioState.currentAyahNumber, reader.ayahs.size) {
+        val activeAyah = audioState.currentAyahNumber ?: return@LaunchedEffect
+        if (audioState.isActive && audioState.currentSurahId == surah.id && reader.ayahs.isNotEmpty()) {
+            val offset = if (surah.bismillahPre) 1 else 0
+            val target = (activeAyah - 1 + offset).coerceIn(0, reader.ayahs.lastIndex + offset)
+            listState.animateScrollToItem(target)
         }
     }
 
@@ -637,17 +678,36 @@ private fun QuranReaderView(
                     fontSize = 11.sp,
                 )
             }
-            Text(
-                text = "Aa",
-                color = if (settings.tajweedEnabled) scheme.primary else scheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (settings.tajweedEnabled) scheme.primaryContainer else scheme.surfaceContainer)
-                    .clickable(onClick = onDisplay)
-                    .padding(horizontal = 13.dp, vertical = 7.dp),
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(if (isThisSurahActive) scheme.primary else scheme.surfaceContainer)
+                        .clickable(onClick = onPlaySurah),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (isThisSurahActive && audioState.isPlaying) {
+                        PauseIcon(scheme.onPrimary, iconSize = 12.dp)
+                    } else {
+                        PlayIcon(if (isThisSurahActive) scheme.onPrimary else scheme.primary, iconSize = 12.dp)
+                    }
+                }
+                Text(
+                    text = "Aa",
+                    color = if (settings.tajweedEnabled) scheme.primary else scheme.onSurface,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (settings.tajweedEnabled) scheme.primaryContainer else scheme.surfaceContainer)
+                        .clickable(onClick = onDisplay)
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
+                )
+            }
         }
 
         HorizontalDivider(thickness = 0.5.dp, color = scheme.outlineVariant)
@@ -688,15 +748,18 @@ private fun QuranReaderView(
                 itemsIndexed(reader.ayahs, key = { _, a -> a.id }) { idx, ayah ->
                     val isBookmarked = ayah.id in bookmarkedIds
                     val isLastRead = settings.lastReadSurahId == surah.id && settings.lastReadAyahNumber == ayah.ayahNumber
+                    val isAudioActive = isThisSurahActive && audioState.currentAyahNumber == ayah.ayahNumber
                     AyahRow(
                         ayah = ayah,
                         settings = settings,
                         activeFont = activeFont,
                         isBookmarked = isBookmarked,
                         isLastRead = isLastRead,
+                        isAudioActive = isAudioActive,
+                        isAudioPlaying = isAudioActive && audioState.isPlaying,
                         dark = dark,
                         onToggleBookmark = { onToggleBookmark(ayah) },
-                        onTap = { onMarkLastRead(ayah) },
+                        onTap = { onPlayAyah(ayah) },
                     )
                     if (idx < reader.ayahs.lastIndex) {
                         HorizontalDivider(
@@ -754,6 +817,8 @@ private fun AyahRow(
     activeFont: FontFamily,
     isBookmarked: Boolean,
     isLastRead: Boolean,
+    isAudioActive: Boolean,
+    isAudioPlaying: Boolean,
     dark: Boolean,
     onToggleBookmark: () -> Unit,
     onTap: () -> Unit,
@@ -764,6 +829,7 @@ private fun AyahRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(if (isAudioActive) scheme.primaryContainer.copy(alpha = 0.5f) else Color.Transparent)
             .clickable(onClick = onTap)
             .padding(horizontal = 20.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -774,14 +840,31 @@ private fun AyahRow(
         ) {
             Text(
                 text = "${ayah.ayahNumber}",
-                color = if (isLastRead) scheme.primary else scheme.onSurfaceVariant,
+                color = if (isLastRead || isAudioActive) scheme.primary else scheme.onSurfaceVariant,
                 fontSize = 12.sp,
-                fontWeight = if (isLastRead) FontWeight.SemiBold else FontWeight.Normal,
+                fontWeight = if (isLastRead || isAudioActive) FontWeight.SemiBold else FontWeight.Normal,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (isLastRead) scheme.primaryContainer else scheme.surfaceContainer)
+                    .background(if (isLastRead || isAudioActive) scheme.primaryContainer else scheme.surfaceContainer)
                     .padding(horizontal = 9.dp, vertical = 3.dp),
             )
+            Spacer(Modifier.width(8.dp))
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(if (isAudioActive) scheme.primary else scheme.surfaceContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (isAudioPlaying) {
+                    PauseIcon(scheme.onPrimary, iconSize = 9.dp)
+                } else {
+                    PlayIcon(
+                        color = if (isAudioActive) scheme.onPrimary else scheme.onSurfaceVariant,
+                        iconSize = 9.dp,
+                    )
+                }
+            }
             if (ayah.sajdah) {
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -845,6 +928,7 @@ private fun AyahRow(
 @Composable
 private fun DisplaySheet(
     settings: QuranSettings,
+    audioState: AudioPlaybackState,
     uthmaniFont: FontFamily,
     indopakFont: FontFamily,
     dark: Boolean,
@@ -852,6 +936,7 @@ private fun DisplaySheet(
     onTajweed: (Boolean) -> Unit,
     onTranslation: (Boolean) -> Unit,
     onFontSize: (Float) -> Unit,
+    onOpenReciterSheet: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val activeFont = if (settings.script == QuranScript.INDOPAK) indopakFont else uthmaniFont
@@ -985,6 +1070,27 @@ private fun DisplaySheet(
                     inactiveTrackColor = scheme.outlineVariant,
                 ),
             )
+        }
+
+        // Audio reciter & cache shortcut
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(scheme.background)
+                .clickable(onClick = onOpenReciterSheet)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Reciter", color = scheme.onSurface, fontSize = 15.sp)
+                Text(
+                    "${audioState.reciter.displayName} · ${formatCacheBytes(audioState.cacheSizeBytes)} cached",
+                    color = scheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                )
+            }
+            Text("Change ›", color = scheme.primary, fontSize = 13.sp)
         }
     }
 }
