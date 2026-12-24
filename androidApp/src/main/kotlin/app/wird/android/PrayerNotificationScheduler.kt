@@ -117,6 +117,7 @@ object PrayerNotificationScheduler {
 
         val defaultNotifUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val defaultAlarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: defaultNotifUri
+        val toneUri = rawSoundUri(context, "prayer_tone")
         val adhanUri = rawSoundUri(context, "adhan_short")
         val fajrUri = rawSoundUri(context, "fajr_adhan_short") ?: adhanUri
 
@@ -128,7 +129,7 @@ object PrayerNotificationScheduler {
             },
             NotificationChannel(CHANNEL_TONE, "Prayer tones & reminders", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "Short tone notifications for prayer times and reminders."
-                setSound(defaultNotifUri, notifAudio)
+                setSound(toneUri ?: defaultNotifUri, notifAudio)
                 enableVibration(true)
             },
             NotificationChannel(CHANNEL_ALARM_DEFAULT, "Prayer alarms", NotificationManager.IMPORTANCE_HIGH).apply {

@@ -9,10 +9,12 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -114,22 +116,6 @@ import kotlin.math.sin
 
 private val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 private val HijriFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
-
-private fun PrayerAlertMode.title(): String = when (this) {
-    PrayerAlertMode.ADHAN -> "Adhan"
-    PrayerAlertMode.RINGTONE -> "Ringtone"
-    PrayerAlertMode.TONE -> "Tone"
-    PrayerAlertMode.SILENT -> "Silent"
-    PrayerAlertMode.OFF -> "Off"
-}
-
-private val AlertModeOptions = listOf(
-    PrayerAlertMode.ADHAN,
-    PrayerAlertMode.RINGTONE,
-    PrayerAlertMode.TONE,
-    PrayerAlertMode.SILENT,
-    PrayerAlertMode.OFF,
-)
 
 private fun formatTime(epochMillis: Long): String =
     TimeFormat.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
@@ -1247,6 +1233,7 @@ private fun BellSlashIcon(color: Color, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PrayerAlertSheet(
     prayer: PrayerName,
@@ -1268,6 +1255,14 @@ private fun PrayerAlertSheet(
     val scheme = MaterialTheme.colorScheme
     val context = LocalContext.current
     var appliedBanner by remember { mutableStateOf(false) }
+    var soundMenuExpanded by remember { mutableStateOf(false) }
+    val soundLabel = when (config.mode) {
+        PrayerAlertMode.RINGTONE -> config.ringtoneName
+        PrayerAlertMode.ADHAN -> "Adhan"
+        PrayerAlertMode.TONE -> "Short tone"
+        PrayerAlertMode.SILENT -> "Silent"
+        PrayerAlertMode.OFF -> "Off"
+    }
 
     val ringtonePickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -1305,20 +1300,21 @@ private fun PrayerAlertSheet(
             Text(
                 text = "${prayer.title()}, $prayerTimeText",
                 color = scheme.onSurface,
-                fontSize = 24.sp,
+                fontSize = 20.sp,
                 fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.SemiBold,
                 style = TextStyle(fontFeatureSettings = "tnum"),
             )
             Text(
                 text = "Done",
                 color = scheme.primary,
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .defaultMinSize(minHeight = 40.dp)
+                    .clip(CircleShape)
+                    .background(scheme.primaryContainer)
                     .clickable(onClick = onDismiss)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
             )
         }
 
@@ -1338,99 +1334,43 @@ private fun PrayerAlertSheet(
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = "Settings",
-                    color = scheme.primary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onOpenSettings)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                )
-            }
-        }
-
-        // Native pill bar: Adhan · Ringtone · Tone · Silent · Off
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(CircleShape)
-                .background(scheme.background)
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AlertModeOptions.forEach { mode ->
-                val selected = config.mode == mode
-                Box(
-                    modifier = Modifier
-                        .weight(if (mode == PrayerAlertMode.RINGTONE) 1.25f else 1f)
-                        .clip(CircleShape)
-                        .background(if (selected) scheme.primary else Color.Transparent)
-                        .clickable { onSelectMode(mode) }
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
+                TextButton(
+                    onClick = onOpenSettings,
+                    colors = ButtonDefaults.textButtonColors(contentColor = scheme.primary),
                 ) {
-                    Text(
-                        text = mode.title(),
-                        color = if (selected) scheme.onPrimary else scheme.onSurface,
-                        fontSize = 13.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Clip,
-                    )
+                    Text("Settings", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
 
-        // Single grouped settings card matching mockup
+        // Single grouped settings card with one Sound row menu
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(scheme.background),
         ) {
-            if (config.mode == PrayerAlertMode.RINGTONE) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
-                        .clickable {
-                            val currentUri = if (config.ringtoneId.startsWith("content://")) {
-                                runCatching { Uri.parse(config.ringtoneId) }.getOrNull()
-                            } else {
-                                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                            }
-                            val picker = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                                putExtra(
-                                    RingtoneManager.EXTRA_RINGTONE_TYPE,
-                                    RingtoneManager.TYPE_RINGTONE or RingtoneManager.TYPE_ALARM,
-                                )
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Choose ringtone")
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                                putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                                if (currentUri != null) {
-                                    putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, currentUri)
-                                }
-                            }
-                            ringtonePickerLauncher.launch(picker)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "Ringtone",
-                        color = scheme.onSurface,
-                        fontSize = 16.sp,
-                    )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 56.dp)
+                    .clickable { soundMenuExpanded = true }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Sound",
+                    color = scheme.onSurface,
+                    fontSize = 16.sp,
+                )
+                Box {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            text = config.ringtoneName,
+                            text = soundLabel,
                             color = scheme.primary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1439,51 +1379,132 @@ private fun PrayerAlertSheet(
                         )
                         ChevronDownIcon(color = scheme.primary, modifier = Modifier.size(12.dp))
                     }
+                    DropdownMenu(
+                        expanded = soundMenuExpanded,
+                        onDismissRequest = { soundMenuExpanded = false },
+                        containerColor = scheme.surfaceContainer,
+                    ) {
+                        Text(
+                            text = "Ringtones",
+                            color = scheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                val title = if (config.mode == PrayerAlertMode.RINGTONE) {
+                                    "${config.ringtoneName} (change…)"
+                                } else {
+                                    "Choose ringtone…"
+                                }
+                                Text(
+                                    text = title,
+                                    color = if (config.mode == PrayerAlertMode.RINGTONE) scheme.primary else scheme.onSurface,
+                                    fontWeight = if (config.mode == PrayerAlertMode.RINGTONE) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            },
+                            onClick = {
+                                soundMenuExpanded = false
+                                val currentUri = if (config.ringtoneId.startsWith("content://")) {
+                                    runCatching { Uri.parse(config.ringtoneId) }.getOrNull()
+                                } else {
+                                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                                }
+                                val picker = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
+                                    putExtra(
+                                        RingtoneManager.EXTRA_RINGTONE_TYPE,
+                                        RingtoneManager.TYPE_RINGTONE or RingtoneManager.TYPE_ALARM,
+                                    )
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Choose ringtone")
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                                    if (currentUri != null) {
+                                        putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, currentUri)
+                                    }
+                                }
+                                onSelectMode(PrayerAlertMode.RINGTONE)
+                                ringtonePickerLauncher.launch(picker)
+                            },
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            thickness = 0.5.dp,
+                            color = scheme.outlineVariant,
+                        )
+                        Text(
+                            text = "Other",
+                            color = scheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                        listOf(
+                            PrayerAlertMode.ADHAN to "Adhan",
+                            PrayerAlertMode.TONE to "Short tone",
+                            PrayerAlertMode.SILENT to "Silent",
+                            PrayerAlertMode.OFF to "Off",
+                        ).forEach { (mode, label) ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = label,
+                                        color = if (config.mode == mode) scheme.primary else scheme.onSurface,
+                                        fontWeight = if (config.mode == mode) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                },
+                                onClick = {
+                                    soundMenuExpanded = false
+                                    onSelectMode(mode)
+                                },
+                            )
+                        }
+                    }
                 }
+            }
+
+            if (config.mode == PrayerAlertMode.RINGTONE) {
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     thickness = 0.5.dp,
                     color = scheme.outlineVariant,
                 )
-            }
 
-            // Intrusive alarm toggle row
-            val switchEnabled = config.supportsSound
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 64.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(
+                // Intrusive alarm toggle row (only shown when Ringtone is selected)
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 12.dp)
-                        .alpha(if (switchEnabled) 1f else 0.5f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 64.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        text = "Intrusive alarm",
-                        color = scheme.onSurface,
-                        fontSize = 16.sp,
-                    )
-                    Text(
-                        text = "Full screen, rings even on silent",
-                        color = scheme.onSurfaceVariant,
-                        fontSize = 13.sp,
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "Intrusive alarm",
+                            color = scheme.onSurface,
+                            fontSize = 16.sp,
+                        )
+                        Text(
+                            text = "Full screen, rings even on silent",
+                            color = scheme.onSurfaceVariant,
+                            fontSize = 13.sp,
+                        )
+                    }
+                    Switch(
+                        checked = config.intrusiveAlarm,
+                        onCheckedChange = onToggleIntrusiveAlarm,
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = scheme.primary,
+                            checkedThumbColor = scheme.onPrimary,
+                        ),
                     )
                 }
-                Switch(
-                    checked = config.intrusiveAlarm && switchEnabled,
-                    onCheckedChange = onToggleIntrusiveAlarm,
-                    enabled = switchEnabled,
-                    colors = SwitchDefaults.colors(
-                        checkedTrackColor = scheme.primary,
-                        checkedThumbColor = scheme.onPrimary,
-                    ),
-                )
             }
 
             HorizontalDivider(
@@ -1546,24 +1567,22 @@ private fun PrayerAlertSheet(
         }
 
         Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 2.dp),
+            modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = if (appliedBanner) "Applied to all prayers" else "Use for all prayers",
-                color = scheme.primary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable {
-                        onApplyToAll()
-                        appliedBanner = true
-                    }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            )
+            TextButton(
+                onClick = {
+                    onApplyToAll()
+                    appliedBanner = true
+                },
+                colors = ButtonDefaults.textButtonColors(contentColor = scheme.primary),
+            ) {
+                Text(
+                    text = if (appliedBanner) "Applied to all prayers" else "Use for all prayers",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }
