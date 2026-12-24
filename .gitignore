@@ -1,0 +1,19 @@
+# Gradle / Kotlin
+.gradle/
+build/
+.kotlin/
+local.properties
+*.hprof
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+
+# Xcode
+iosApp/*.xcodeproj/xcuserdata/
+iosApp/*.xcodeproj/project.xcworkspace/xcuserdata/
+iosApp/build/
+DerivedData/
+xcuserdata/
+*.xcuserstate

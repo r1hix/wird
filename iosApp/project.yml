@@ -1,0 +1,82 @@
+name: iosApp
+options:
+  bundleIdPrefix: app.wird
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    GENERATE_INFOPLIST_FILE: NO
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGNING_ALLOWED: NO
+    SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+    # Kotlin/Native frameworks are built for arm64 only (no x64 simulator slice).
+    EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+aggregateTargets:
+  SharedFramework:
+    # Builds the :shared XCFramework (with SKIE) that both app and widget extension link.
+    buildScripts:
+      - name: Build :shared XCFramework
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          if [ "$CONFIGURATION" = "Release" ]; then TASK=assembleSharedReleaseXCFramework; else TASK=assembleSharedDebugXCFramework; fi
+          ./gradlew :shared:$TASK
+targets:
+  iosApp:
+    type: application
+    platform: iOS
+    sources:
+      - path: iosApp
+    info:
+      path: iosApp/Info.plist
+      properties:
+        CFBundleDisplayName: Wird
+        UILaunchScreen: {}
+        NSSupportsLiveActivities: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.wird.ios
+    dependencies:
+      - target: SharedFramework
+        link: false
+      - framework: ../shared/build/XCFrameworks/$(CONFIGURATION:lowercase)/Shared.xcframework
+        embed: false
+        link: true
+      - target: WirdWidgets
+        embed: true
+  WirdWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: WirdWidgets
+    info:
+      path: WirdWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Wird Widgets
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.wird.ios.widgets
+    dependencies:
+      - target: SharedFramework
+        link: false
+      - framework: ../shared/build/XCFrameworks/$(CONFIGURATION:lowercase)/Shared.xcframework
+        embed: false
+        link: true
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: ActivityKit.framework
+schemes:
+  iosApp:
+    build:
+      targets:
+        iosApp: all
+    run:
+      config: Debug
