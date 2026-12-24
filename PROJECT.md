@@ -82,3 +82,14 @@ islam-app/
 - **Quran Reader:** Fast Surah/Juz/Saved jump, ornamental Bismillah banner, right-aligned Arabic with per-ayah Play and Bookmark icons, `Reading` sheet with `Done` button, Uthmani vs. IndoPak Nastaleeq toggle, Tajweed color highlighting with live preview, Saheeh International English translation, font size slider, offline search, and automatic last-read resume.
 - **Ayah Audio:** Tap any ayah (or its Play icon) to play from that verse onward, auto-scroll active verse, background playback, mini player with Loop button (`Off` / `Surah` / `Ayah`), tap-to-open Audio sheet with Speed (`1×`, `1.5×`, `2×`), Loop, Reciter, and Audio storage management, silent background Surah caching, and automatic **Continue Reading** updates as audio advances.
 - **Widgets (iOS & Android):** Home Screen (and iOS Lock Screen) **Next Prayer** widget (including Sunrise) and **Read Quran** widget. Lock-screen audio controls use each platform's native media player (iOS Now Playing / Android Media3 session notification).
+
+---
+
+## v1.1 Features (Pending)
+
+- **Prayer Notifications:** Local scheduled notifications for upcoming prayer times.
+- **Manual City:** Search/pick a city manually as an alternative to GPS location.
+- **Hijri Sunset Rollover & ±1–2 Day Adjustment:** Roll over the Hijri date at Maghrib (sunset) with a manual ±1–2 day offset setting.
+- **Ayah-Repeat / Memorization Mode (Minimal):** Lightweight repeat-per-ayah control for memorization without extra clutter.
+- **Download Full Surah:** Explicit one-tap download of an entire Surah's audio for offline playback.
+- **Home Screen Widgets:** Carry the new subtle 6-state sky/moon cue into the Medium Next Prayer widget for continuity between the app and Home Screen.

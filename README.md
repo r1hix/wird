@@ -44,6 +44,15 @@ No accounts. No analytics. No streaks, gamification, or backend servers.
   - **Android (`Jetpack Glance`):** Resizable Home Screen widget (compact & wide with translation preview).
 - **Lock Screen Media Controls** — Handled natively by iOS (`AVQueuePlayer` + `MPNowPlayingInfoCenter`) and Android (`Media3 MediaSessionService` + `ExoPlayer` notification/lock-screen controls).
 
+## Roadmap (v1.1 — Pending)
+
+- **Prayer Notifications** — Local scheduled notifications for upcoming prayer times.
+- **Manual City** — Choose a city manually as an alternative to GPS location.
+- **Hijri Sunset Rollover & ±1–2 Day Adjustment** — Roll over the Hijri date at Maghrib (sunset) with a manual ±1–2 day adjustment.
+- **Ayah-Repeat / Memorization Mode (Minimal)** — Lightweight repeat control focused on memorization.
+- **Download Full Surah** — One-tap download of a full Surah's audio for offline listening.
+- **Home Screen Widgets** — Carry the new subtle 6-state sky/moon cue into the Medium Next Prayer widget for continuity between the app and Home Screen.
+
 ## Architecture
 
 ```text
