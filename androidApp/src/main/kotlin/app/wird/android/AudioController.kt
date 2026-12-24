@@ -11,6 +11,8 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import app.wird.shared.audio.AyahAudioTrack
+import app.wird.shared.audio.LoopMode
+import app.wird.shared.audio.PlaybackSpeed
 import app.wird.shared.audio.QuranAudioViewModel
 import app.wird.shared.audio.Reciter
 import app.wird.shared.quran.Surah
@@ -62,6 +64,7 @@ class AudioController(
                 runCatching { future.get() }.getOrNull()?.let { ready ->
                     controller = ready
                     ready.addListener(listener)
+                    applyAudioSettings(ready)
                     pendingPlay?.let { (tracks, startAyah) ->
                         pendingPlay = null
                         enqueueAndPlay(ready, tracks, startAyah)
@@ -131,6 +134,21 @@ class AudioController(
         }
     }
 
+    fun setPlaybackSpeed(speed: PlaybackSpeed) {
+        viewModel.setPlaybackSpeed(speed)
+        controller?.setPlaybackSpeed(speed.multiplier)
+    }
+
+    fun setLoopMode(mode: LoopMode) {
+        viewModel.setLoopMode(mode)
+        controller?.repeatMode = mode.toMedia3RepeatMode()
+    }
+
+    fun cycleLoopMode() {
+        val next = viewModel.cycleLoopMode()
+        controller?.repeatMode = next.toMedia3RepeatMode()
+    }
+
     fun clearCache() {
         viewModel.clearCache()
     }
@@ -146,9 +164,22 @@ class AudioController(
     private fun enqueueAndPlay(ready: MediaController, tracks: List<AyahAudioTrack>, startAyahNumber: Int) {
         val items = tracks.map { it.toMediaItem() }
         val startIndex = (startAyahNumber - 1).coerceIn(0, (items.size - 1).coerceAtLeast(0))
+        applyAudioSettings(ready)
         ready.setMediaItems(items, startIndex, 0L)
         ready.prepare()
         ready.play()
+    }
+
+    private fun applyAudioSettings(ready: MediaController) {
+        val state = viewModel.uiState.value
+        ready.setPlaybackSpeed(state.playbackSpeed.multiplier)
+        ready.repeatMode = state.loopMode.toMedia3RepeatMode()
+    }
+
+    private fun LoopMode.toMedia3RepeatMode(): Int = when (this) {
+        LoopMode.OFF -> Player.REPEAT_MODE_OFF
+        LoopMode.SURAH -> Player.REPEAT_MODE_ALL
+        LoopMode.AYAH -> Player.REPEAT_MODE_ONE
     }
 
     private fun syncState() {
