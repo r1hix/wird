@@ -104,11 +104,17 @@ private extension AsrMadhab {
     }
 }
 
+private struct AlertSheetTarget: Identifiable {
+    let prayer: PrayerName
+    var id: String { prayer.name }
+}
+
 struct PrayerView: View {
     let store: PrayerStore
     @Environment(\.colorScheme) private var colorScheme
     @State private var showMethod = false
     @State private var showQibla = false
+    @State private var selectedAlertTarget: AlertSheetTarget?
 
     private var isDark: Bool { colorScheme == .dark }
 
@@ -134,6 +140,11 @@ struct PrayerView: View {
         .sheet(isPresented: $showQibla) {
             QiblaSheet(store: store)
                 .presentationDetents([.medium])
+                .presentationBackground(Color("Card"))
+        }
+        .sheet(item: $selectedAlertTarget) { target in
+            PrayerAlertSheet(store: store, prayer: target.prayer)
+                .presentationDetents([.medium, .large])
                 .presentationBackground(Color("Card"))
         }
     }
@@ -329,15 +340,25 @@ struct PrayerView: View {
     private func scheduleList(_ state: PrayerUiState) -> some View {
         let snap = state.snapshot
         let settings = state.settings
+        let notifications = state.notifications
         let sunriseTime = formatTime(snap.schedule.timeOf(name: .sunrise))
         let lastThirdTime = formatTime(snap.schedule.lastThirdOfNightEpochMillis)
 
-        return VStack(spacing: 2) {
+        return VStack(alignment: .leading, spacing: 2) {
+            if !notifications.hasSeenTapHint {
+                Text("Tap a prayer to set its alert.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color("SecondaryText"))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+            }
+
             ForEach(obligatoryPrayers, id: \.self) { name in
                 let millis = snap.schedule.timeOf(name: name)
                 let isNext = name == snap.nextPrayer && !snap.isNextPrayerTomorrow
                 let isCurrent = name == snap.currentPrayer
                 let isPast = millis < snap.nowEpochMillis && !isCurrent && !isNext
+                let alertEnabled = notifications.forPrayer(prayer: name).isEnabledFor(prayer: name)
                 let subtitle: String? = switch name {
                 case .fajr: "Ends at sunrise, \(sunriseTime)"
                 case .isha: "Last third at \(lastThirdTime)"
@@ -350,8 +371,12 @@ struct PrayerView: View {
                     subtitle: subtitle,
                     isNext: isNext,
                     active: isCurrent,
-                    past: isPast
-                )
+                    past: isPast,
+                    alertEnabled: alertEnabled
+                ) {
+                    store.markAlertHintSeen()
+                    selectedAlertTarget = AlertSheetTarget(prayer: name)
+                }
             }
 
             Rectangle()
@@ -384,47 +409,59 @@ struct PrayerView: View {
         subtitle: String?,
         isNext: Bool,
         active: Bool,
-        past: Bool
+        past: Bool,
+        alertEnabled: Bool,
+        action: @escaping () -> Void
     ) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: name.rowSymbol)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(name.iconColor(dark: isDark))
-                .frame(width: 24, alignment: .center)
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: name.rowSymbol)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(name.iconColor(dark: isDark))
+                    .frame(width: 24, alignment: .center)
 
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 7) {
-                    Text(name.title)
-                        .font(.system(size: 17, weight: active ? .semibold : .medium))
-                        .foregroundStyle(Color("PrimaryText"))
-                    if active {
-                        Circle()
-                            .fill(Color("Accent"))
-                            .frame(width: 6, height: 6)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 7) {
+                        Text(name.title)
+                            .font(.system(size: 17, weight: active ? .semibold : .medium))
+                            .foregroundStyle(Color("PrimaryText"))
+                        if active {
+                            Circle()
+                                .fill(Color("Accent"))
+                                .frame(width: 6, height: 6)
+                        }
+                        if !alertEnabled {
+                            Image(systemName: "bell.slash")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Color("SecondaryText").opacity(0.75))
+                        }
+                    }
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.system(size: 12))
+                            .monospacedDigit()
+                            .foregroundStyle(Color("SecondaryText"))
                     }
                 }
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 12))
-                        .monospacedDigit()
-                        .foregroundStyle(Color("SecondaryText"))
-                }
+
+                Spacer()
+
+                Text(timeText)
+                    .font(.system(size: 17, weight: (active || isNext) ? .semibold : .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(isNext ? Color("Accent") : Color("PrimaryText"))
             }
-
-            Spacer()
-
-            Text(timeText)
-                .font(.system(size: 17, weight: (active || isNext) ? .semibold : .regular))
-                .monospacedDigit()
-                .foregroundStyle(isNext ? Color("Accent") : Color("PrimaryText"))
+            .padding(.horizontal, 12)
+            .padding(.vertical, subtitle != nil ? 10 : 13)
+            .background(
+                active ? Color("Accent").opacity(isDark ? 0.18 : 0.13) : .clear,
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .contentShape(Rectangle())
+            .opacity(past ? 0.68 : 1.0)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, subtitle != nil ? 10 : 13)
-        .background(
-            active ? Color("Accent").opacity(isDark ? 0.18 : 0.13) : .clear,
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-        )
-        .opacity(past ? 0.68 : 1.0)
+        .buttonStyle(.plain)
+        .accessibilityLabel(alertEnabled ? "\(name.title), \(timeText)" : "\(name.title), \(timeText), alert off")
     }
 }
 
@@ -696,6 +733,188 @@ private struct PrayerArchIllustration: View {
         }
         .animation(.easeInOut(duration: 0.6), value: skyPhase)
         .accessibilityHidden(true)
+    }
+}
+
+private struct PrayerAlertSheet: View {
+    let store: PrayerStore
+    let prayer: PrayerName
+    @Environment(\.dismiss) private var dismiss
+    @State private var appliedAll = false
+
+    private let reminderOptions: [Int32] = [0, 10, 15, 30]
+
+    var body: some View {
+        let state = store.state
+        let config = state.notifications.forPrayer(prayer: prayer)
+        let timeText = formatTime(state.snapshot.schedule.timeOf(name: prayer))
+        let showAlarmDenied: Bool = {
+            if #available(iOS 26.0, *) {
+                return config.isAlarmActive && store.alarmAuthState == .denied
+            }
+            return false
+        }()
+
+        let soundLabel: String = switch config.mode {
+        case .ringtone: config.ringtoneName
+        case .adhan: "Adhan"
+        case .tone: "Short tone"
+        case .silent: "Silent"
+        case .off: "Off"
+        }
+
+        let remindBinding = Binding<Int32>(
+            get: { config.remindBeforeMinutes },
+            set: { store.setRemindBefore(for: prayer, minutes: $0) }
+        )
+        let sunriseBinding = Binding<Int32>(
+            get: { config.remindBeforeSunriseMinutes },
+            set: { store.setFajrRemindBeforeSunrise(minutes: $0) }
+        )
+
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("\(prayer.title), \(timeText)")
+                    .font(.system(size: 20, design: .serif))
+                    .monospacedDigit()
+                    .foregroundStyle(Color("PrimaryText"))
+                Spacer()
+                Button("Done") { dismiss() }
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color("Accent"))
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 36)
+                    .background(Color("Accent").opacity(0.15), in: Capsule())
+                    .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 24)
+            .padding(.top, 24)
+            .padding(.bottom, 8)
+
+            Form {
+                if store.notificationAuthState == .denied || showAlarmDenied {
+                    Section {
+                        LabeledContent {
+                            Button("Settings") {
+                                store.openNotificationSettings()
+                            }
+                            .fontWeight(.semibold)
+                        } label: {
+                            Text(showAlarmDenied
+                                ? "Alarm permission is off."
+                                : "Notifications are turned off.")
+                                .font(.subheadline)
+                                .foregroundStyle(Color("PrimaryText"))
+                        }
+                    }
+                    .listRowBackground(Color("Accent").opacity(0.12))
+                }
+
+                Section {
+                    LabeledContent("Sound") {
+                        Menu {
+                            Section("Ringtones") {
+                                ForEach(PrayerNotificationModelsKt.BUNDLED_RINGTONES, id: \.id) { tone in
+                                    Button {
+                                        store.setRingtone(for: prayer, id: tone.id, name: tone.name)
+                                        store.setAlertMode(for: prayer, mode: .ringtone)
+                                    } label: {
+                                        if config.mode == .ringtone && config.ringtoneId == tone.id {
+                                            Label(tone.name, systemImage: "checkmark")
+                                        } else {
+                                            Text(tone.name)
+                                        }
+                                    }
+                                }
+                            }
+                            Section("Other") {
+                                soundChoiceButton("Adhan", mode: .adhan, current: config.mode)
+                                soundChoiceButton("Short tone", mode: .tone, current: config.mode)
+                                soundChoiceButton("Silent", mode: .silent, current: config.mode)
+                                soundChoiceButton("Off", mode: .off, current: config.mode)
+                            }
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(soundLabel)
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.system(size: 11, weight: .semibold))
+                            }
+                            .foregroundStyle(Color("Accent"))
+                        }
+                    }
+
+                    if config.mode == .ringtone {
+                        if #available(iOS 26.0, *) {
+                            Toggle(isOn: Binding(
+                                get: { config.intrusiveAlarm },
+                                set: { store.setIntrusiveAlarm(for: prayer, enabled: $0) }
+                            )) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Intrusive alarm")
+                                    Text("Full screen, rings even on silent")
+                                        .font(.footnote)
+                                        .foregroundStyle(Color("SecondaryText"))
+                                }
+                            }
+                        }
+                    }
+
+                    Picker("Remind before \(prayer.title)", selection: remindBinding) {
+                        ForEach(reminderOptions, id: \.self) { minutes in
+                            Text(minutes == 0 ? "Off" : "\(minutes) min").tag(minutes)
+                        }
+                    }
+
+                    if prayer == .fajr {
+                        Picker("Remind before sunrise", selection: sunriseBinding) {
+                            ForEach(reminderOptions, id: \.self) { minutes in
+                                Text(minutes == 0 ? "Off" : "\(minutes) min").tag(minutes)
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(Color("Background"))
+
+                Section {
+                    Button {
+                        store.applyAlertToAll(from: prayer)
+                        appliedAll = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(2))
+                            appliedAll = false
+                        }
+                    } label: {
+                        Text(appliedAll ? "Applied to all prayers" : "Use for all prayers")
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .listRowBackground(Color.clear)
+                }
+            }
+            .scrollContentBackground(.hidden)
+        }
+        .background(Color("Card"))
+        .tint(Color("Accent"))
+        .presentationDragIndicator(.visible)
+        .task {
+            await store.refreshNotificationAuth()
+        }
+    }
+
+    private func soundChoiceButton(
+        _ title: String,
+        mode: PrayerAlertMode,
+        current: PrayerAlertMode
+    ) -> some View {
+        Button {
+            store.setAlertMode(for: prayer, mode: mode)
+        } label: {
+            if current == mode {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(title)
+            }
+        }
     }
 }
 

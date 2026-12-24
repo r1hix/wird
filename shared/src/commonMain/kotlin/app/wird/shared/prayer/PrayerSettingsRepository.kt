@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class PrayerSettingsRepository(private val store: Settings = Settings()) {
 
+    constructor() : this(Settings())
+
     private val state = MutableStateFlow(load())
 
     /** Current settings; updates after every setter. */

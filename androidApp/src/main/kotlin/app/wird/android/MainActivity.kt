@@ -12,9 +12,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import app.wird.shared.audio.createQuranAudioViewModel
+import app.wird.shared.prayer.PrayerNotificationSettingsRepository
+import app.wird.shared.prayer.PrayerScheduleFingerprint
 import app.wird.shared.prayer.PrayerSettingsRepository
 import app.wird.shared.prayer.PrayerViewModel
 import app.wird.shared.quran.db.createQuranViewModel
+import java.time.ZoneId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -28,7 +31,10 @@ sealed interface PendingDeepLink {
 
 /** Keeps shared ViewModels, audio controller, and widget sync alive across configuration changes. */
 class WirdHolder(application: Application) : AndroidViewModel(application) {
-    val prayer = PrayerViewModel(PrayerSettingsRepository())
+    val prayer = PrayerViewModel(
+        repository = PrayerSettingsRepository(),
+        notificationRepository = PrayerNotificationSettingsRepository(),
+    )
     val quran = createQuranViewModel(application)
     val audioViewModel = createQuranAudioViewModel(application)
     val audio = AudioController(application, audioViewModel)
@@ -44,6 +50,26 @@ class WirdHolder(application: Application) : AndroidViewModel(application) {
                 .collect { settings ->
                     WirdWidgetStore.savePrayerSettings(application, settings)
                     runCatching { NextPrayerWidget().updateAll(application) }
+                }
+        }
+
+        viewModelScope.launch {
+            prayer.uiState
+                .map { state ->
+                    PrayerScheduleFingerprint.of(
+                        prayerSettings = state.settings,
+                        notificationSettings = state.notifications,
+                        timeZoneId = ZoneId.systemDefault().id,
+                    ) to state
+                }
+                .distinctUntilChanged { old, new -> old.first == new.first }
+                .collect { (_, state) ->
+                    PrayerNotificationScheduler.reschedule(
+                        context = application,
+                        prayerSettings = state.settings,
+                        notificationSettings = state.notifications,
+                        force = false,
+                    )
                 }
         }
 
@@ -120,6 +146,17 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val state = holder.prayer.uiState.value
+        PrayerNotificationScheduler.reschedule(
+            context = applicationContext,
+            prayerSettings = state.settings,
+            notificationSettings = state.notifications,
+            force = true,
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
