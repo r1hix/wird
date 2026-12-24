@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,8 +37,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,12 +79,14 @@ import app.wird.shared.prayer.PrayerName
 import app.wird.shared.prayer.PrayerSnapshot
 import app.wird.shared.prayer.PrayerUiState
 import app.wird.shared.prayer.PrayerViewModel
+import app.wird.shared.prayer.SkyPhase
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.chrono.HijrahDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.temporal.ChronoField
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -105,6 +112,11 @@ private fun formatHijriDate(epochMillis: Long): String = runCatching {
     val localDate = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate()
     HijriFormat.format(HijrahDate.from(localDate))
 }.getOrDefault("")
+
+private fun hijriDayOfMonth(epochMillis: Long): Int = runCatching {
+    val localDate = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).toLocalDate()
+    HijrahDate.from(localDate).get(ChronoField.DAY_OF_MONTH)
+}.getOrDefault(15)
 
 private fun formatCountdown(millis: Long): String {
     val totalSeconds = (millis.coerceAtLeast(0L) / 1000L)
@@ -136,12 +148,17 @@ private fun PrayerMethod.title(): String = when (this) {
     PrayerMethod.UMM_AL_QURA -> "Umm al-Qura"
     PrayerMethod.DUBAI -> "Dubai"
     PrayerMethod.EGYPTIAN -> "Egyptian"
-    PrayerMethod.JAAFRI -> "Jaafri (Twelver)"
+    PrayerMethod.JAAFRI -> "Ja'fari (Ithna Ashari)"
 }
 
 private fun AsrMadhab.title(): String = when (this) {
     AsrMadhab.HANAFI -> "Hanafi"
-    AsrMadhab.SHAFI -> "Shafi'i"
+    AsrMadhab.SHAFI -> "Standard"
+}
+
+private fun AsrMadhab.subtitle(): String? = when (this) {
+    AsrMadhab.HANAFI -> null
+    AsrMadhab.SHAFI -> "Shafi'i, Maliki, Hanbali"
 }
 
 private fun prayerIconColor(name: PrayerName, dark: Boolean, accent: Color): Color = when (name) {
@@ -335,20 +352,41 @@ private fun NextPrayerHeroCard(snapshot: PrayerSnapshot, dark: Boolean) {
     val scheme = MaterialTheme.colorScheme
     val cardBase = scheme.surfaceContainer
     val accent = scheme.primary
-    val topTint = lerp(cardBase, accent, if (dark) 0.16f else 0.13f)
-    val bottomTint = when {
-        snapshot.nextPrayer == PrayerName.MAGHRIB -> lerp(
-            cardBase,
-            if (dark) Color(0xFFD97E52) else Color(0xFFC47D4E),
-            if (dark) 0.10f else 0.08f,
-        )
-        snapshot.nextPrayer == PrayerName.DHUHR || snapshot.nextPrayer == PrayerName.ASR -> lerp(
-            cardBase,
-            if (dark) Color(0xFFE3B34C) else Color(0xFFCFA862),
-            if (dark) 0.06f else 0.06f,
-        )
-        else -> cardBase
+    val skyPhase = snapshot.progress.skyPhase
+    val hijriDay = remember(snapshot.schedule.date) {
+        hijriDayOfMonth(snapshot.nowEpochMillis)
     }
+
+    val targetTopTint = lerp(cardBase, accent, if (dark) 0.16f else 0.13f)
+    val targetBottomTint = when (skyPhase) {
+        SkyPhase.FAJR_TO_SUNRISE -> lerp(
+            cardBase,
+            if (dark) Color(0xFF9C7A68) else Color(0xFFE5BCA4),
+            if (dark) 0.08f else 0.14f,
+        )
+        SkyPhase.SUNRISE_TO_ASR -> lerp(
+            cardBase,
+            if (dark) Color(0xFF5D89A3) else Color(0xFFBBD6E8),
+            if (dark) 0.06f else 0.12f,
+        )
+        SkyPhase.ASR_TO_MAGHRIB -> lerp(
+            cardBase,
+            if (dark) Color(0xFFC2914E) else Color(0xFFEBC88A),
+            if (dark) 0.09f else 0.16f,
+        )
+        SkyPhase.MAGHRIB_TO_ISHA -> lerp(
+            cardBase,
+            if (dark) Color(0xFF8A5872) else Color(0xFFD5A5B2),
+            if (dark) 0.10f else 0.14f,
+        )
+        SkyPhase.ISHA_TO_LAST_THIRD, SkyPhase.LAST_THIRD_TO_FAJR -> lerp(
+            cardBase,
+            if (dark) Color(0xFF28426B) else Color(0xFF9FB0CA),
+            if (dark) 0.10f else 0.11f,
+        )
+    }
+    val topTint by animateColorAsState(targetTopTint, tween(600), label = "heroTop")
+    val bottomTint by animateColorAsState(targetBottomTint, tween(600), label = "heroBottom")
     val shape = RoundedCornerShape(28.dp)
 
     Column(
@@ -408,7 +446,9 @@ private fun NextPrayerHeroCard(snapshot: PrayerSnapshot, dark: Boolean) {
             }
 
             PrayerArchIllustration(
-                nextPrayer = snapshot.nextPrayer,
+                skyPhase = skyPhase,
+                skyProgress = snapshot.progress.skyProgress.toFloat(),
+                hijriDay = hijriDay,
                 dark = dark,
                 accent = accent,
                 cardSurface = cardBase,
@@ -543,7 +583,7 @@ private fun PrayerScheduleList(
                 name = name,
                 timeText = formatTime(millis),
                 subtitle = subtitle,
-                highlighted = isNext,
+                isNext = isNext,
                 active = isCurrent,
                 past = isPast,
                 dark = dark,
@@ -586,20 +626,20 @@ private fun PrayerRow(
     name: PrayerName,
     timeText: String,
     subtitle: String?,
-    highlighted: Boolean,
+    isNext: Boolean,
     active: Boolean,
     past: Boolean,
     dark: Boolean,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val bgColor = if (highlighted) {
+    val bgColor = if (active) {
         scheme.primary.copy(alpha = if (dark) 0.18f else 0.13f)
     } else {
         Color.Transparent
     }
     val rowAlpha = if (past) 0.68f else 1f
     val labelColor = scheme.onSurface
-    val timeColor = if (highlighted || active) scheme.primary else scheme.onSurface
+    val timeColor = if (isNext) scheme.primary else scheme.onSurface
 
     Row(
         modifier = Modifier
@@ -628,7 +668,7 @@ private fun PrayerRow(
                     text = name.title(),
                     color = labelColor,
                     fontSize = 17.sp,
-                    fontWeight = if (highlighted || active) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                 )
                 if (active) {
                     Box(
@@ -652,20 +692,87 @@ private fun PrayerRow(
             text = timeText,
             color = timeColor,
             fontSize = 17.sp,
-            fontWeight = if (highlighted || active) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (active || isNext) FontWeight.SemiBold else FontWeight.Normal,
             style = TextStyle(fontFeatureSettings = "tnum"),
         )
     }
 }
 
+private data class StarSpec(val x: Float, val y: Float, val r: Float, val alpha: Float, val extra: Boolean)
+
+private val ArchStars = listOf(
+    StarSpec(0.24f, 0.27f, 1.3f, 0.85f, false),
+    StarSpec(0.41f, 0.19f, 1.0f, 0.70f, false),
+    StarSpec(0.62f, 0.22f, 1.4f, 0.90f, false),
+    StarSpec(0.77f, 0.34f, 1.0f, 0.72f, false),
+    StarSpec(0.32f, 0.39f, 0.9f, 0.65f, true),
+    StarSpec(0.55f, 0.34f, 1.1f, 0.78f, true),
+    StarSpec(0.20f, 0.44f, 1.2f, 0.80f, true),
+    StarSpec(0.70f, 0.15f, 0.95f, 0.65f, true),
+    StarSpec(0.49f, 0.46f, 0.85f, 0.60f, true),
+    StarSpec(0.81f, 0.48f, 1.05f, 0.70f, true),
+)
+
 @Composable
 private fun PrayerArchIllustration(
-    nextPrayer: PrayerName,
+    skyPhase: SkyPhase,
+    skyProgress: Float,
+    hijriDay: Int,
     dark: Boolean,
     accent: Color,
     cardSurface: Color,
     modifier: Modifier = Modifier,
 ) {
+    val p = skyProgress.coerceIn(0f, 1f)
+    val targetTop = when (skyPhase) {
+        SkyPhase.FAJR_TO_SUNRISE -> if (dark) Color(0xFF1E254D) else Color(0xFF2E3A70)
+        SkyPhase.SUNRISE_TO_ASR -> if (dark) Color(0xFF2C506B) else Color(0xFF6AA4CE)
+        SkyPhase.ASR_TO_MAGHRIB -> if (dark) Color(0xFF475769) else Color(0xFF7B9FB8)
+        SkyPhase.MAGHRIB_TO_ISHA -> if (dark) Color(0xFF272042) else Color(0xFF3E3366)
+        SkyPhase.ISHA_TO_LAST_THIRD -> if (dark) Color(0xFF0E1A36) else Color(0xFF17274D)
+        SkyPhase.LAST_THIRD_TO_FAJR -> if (dark) Color(0xFF070E20) else Color(0xFF0C162E)
+    }
+    val targetMid = when (skyPhase) {
+        SkyPhase.FAJR_TO_SUNRISE -> if (dark) Color(0xFF4F4670) else Color(0xFF816FA1)
+        SkyPhase.SUNRISE_TO_ASR -> if (dark) Color(0xFF4B708A) else Color(0xFF9AC4E0)
+        SkyPhase.ASR_TO_MAGHRIB -> if (dark) Color(0xFF9C7B4F) else Color(0xFFE7C284)
+        SkyPhase.MAGHRIB_TO_ISHA -> if (dark) Color(0xFF5D3953) else Color(0xFF96597B)
+        SkyPhase.ISHA_TO_LAST_THIRD -> if (dark) Color(0xFF18294C) else Color(0xFF233A68)
+        SkyPhase.LAST_THIRD_TO_FAJR -> if (dark) Color(0xFF0D1833) else Color(0xFF142447)
+    }
+    val targetBottom = when (skyPhase) {
+        SkyPhase.FAJR_TO_SUNRISE -> if (dark) Color(0xFFAA7D68) else Color(0xFFEAB79B)
+        SkyPhase.SUNRISE_TO_ASR -> if (dark) Color(0xFF7090A3) else Color(0xFFD5E8F3)
+        SkyPhase.ASR_TO_MAGHRIB -> if (dark) Color(0xFFB5784B) else Color(0xFFF2B87E)
+        SkyPhase.MAGHRIB_TO_ISHA -> if (dark) Color(0xFF8E5850) else Color(0xFFDF927D)
+        SkyPhase.ISHA_TO_LAST_THIRD -> if (dark) Color(0xFF223659) else Color(0xFF334E7F)
+        SkyPhase.LAST_THIRD_TO_FAJR -> if (dark) Color(0xFF142240) else Color(0xFF1E3259)
+    }
+
+    val skyTop by animateColorAsState(targetTop, tween(600), label = "skyTop")
+    val skyMid by animateColorAsState(targetMid, tween(600), label = "skyMid")
+    val skyBottom by animateColorAsState(targetBottom, tween(600), label = "skyBottom")
+
+    val isNight = skyPhase == SkyPhase.ISHA_TO_LAST_THIRD || skyPhase == SkyPhase.LAST_THIRD_TO_FAJR
+    val borderColor = if (dark) Color(0xFFA28C63).copy(alpha = 0.55f) else Color(0xFFC2A26E).copy(alpha = 0.85f)
+    val domeColor = when {
+        isNight -> if (dark) Color(0xFF1F4D3B) else Color(0xFF1E4434)
+        dark -> Color(0xFF346E55)
+        else -> lerp(accent, Color(0xFF1A382B), 0.14f)
+    }
+    val minaretColor = when {
+        isNight -> if (dark) Color(0xFF173A2C) else Color(0xFF2A5844)
+        dark -> Color(0xFF275541)
+        else -> lerp(accent, Color.White, 0.10f)
+    }
+    val doorwayColor = when {
+        isNight -> if (dark) Color(0xFF2C261F) else Color(0xFFDCC9A9)
+        dark -> cardSurface
+        else -> lerp(cardSurface, Color(0xFFEADBC3), 0.45f)
+    }
+    val starColor = Color(0xFFFFF6DE)
+    val moonColor = Color(0xFFF7E9C6)
+
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
@@ -678,67 +785,86 @@ private fun PrayerArchIllustration(
             close()
         }
 
-        val skyTop = when (nextPrayer) {
-            PrayerName.MAGHRIB -> if (dark) Color(0xFF4A3528) else Color(0xFF6B7F73)
-            PrayerName.DHUHR, PrayerName.ASR -> if (dark) Color(0xFF28473A) else Color(0xFF5D8776)
-            else -> if (dark) Color(0xFF1F3B30) else Color(0xFF4F7A6A)
-        }
-        val skyBottom = when (nextPrayer) {
-            PrayerName.MAGHRIB -> if (dark) Color(0xFF6A4834) else Color(0xFFE7C29B)
-            PrayerName.DHUHR, PrayerName.ASR -> if (dark) Color(0xFF3E3B2B) else Color(0xFFECDBBB)
-            else -> if (dark) Color(0xFF2E3830) else Color(0xFFE3D3B8)
-        }
-        val borderColor = if (dark) Color(0xFFA28C63).copy(alpha = 0.55f) else Color(0xFFC2A26E).copy(alpha = 0.85f)
-        val domeColor = if (dark) Color(0xFF3B7E61) else lerp(accent, Color(0xFF1D3E30), 0.12f)
-        val minaretColor = if (dark) Color(0xFF2B5F49) else lerp(accent, Color.White, 0.12f)
-        val celestialColor = if (dark) Color(0xFFF0DFB8) else Color(0xFFFBF0D5)
-        val doorwayColor = if (dark) cardSurface else lerp(cardSurface, Color(0xFFEADBC3), 0.45f)
-
         clipPath(archPath) {
             drawRect(
-                brush = Brush.verticalGradient(listOf(skyTop, skyBottom)),
+                brush = Brush.verticalGradient(listOf(skyTop, skyMid, skyBottom)),
                 size = size,
             )
 
-            when (nextPrayer) {
-                PrayerName.DHUHR, PrayerName.ASR -> {
-                    drawCircle(
-                        color = celestialColor.copy(alpha = 0.9f),
-                        radius = w * 0.11f,
-                        center = Offset(w * 0.69f, h * 0.28f),
-                    )
-                }
-                PrayerName.MAGHRIB -> {
-                    drawCircle(
-                        color = Color(0xFFF3BA86).copy(alpha = 0.88f),
-                        radius = w * 0.13f,
-                        center = Offset(w * 0.70f, h * 0.54f),
-                    )
-                }
-                else -> {
-                    val moonCenter = Offset(w * 0.68f, h * 0.29f)
-                    val moonR = w * 0.115f
-                    val moonPath = Path().apply {
-                        addOval(Rect(moonCenter.x - moonR, moonCenter.y - moonR, moonCenter.x + moonR, moonCenter.y + moonR))
-                    }
-                    val cutoutPath = Path().apply {
-                        addOval(
-                            Rect(
-                                moonCenter.x - moonR * 0.45f,
-                                moonCenter.y - moonR * 1.15f,
-                                moonCenter.x + moonR * 1.35f,
-                                moonCenter.y + moonR * 0.65f,
-                            ),
+            // Stars: fading during Fajr, emerging during Maghrib, present at Isha, more/brighter in last third
+            val (baseStarAlpha, includeExtra) = when (skyPhase) {
+                SkyPhase.FAJR_TO_SUNRISE -> (0.85f * (1f - p * 0.85f)) to false
+                SkyPhase.MAGHRIB_TO_ISHA -> (0.15f + 0.65f * p) to false
+                SkyPhase.ISHA_TO_LAST_THIRD -> 0.72f to false
+                SkyPhase.LAST_THIRD_TO_FAJR -> 0.95f to true
+                SkyPhase.SUNRISE_TO_ASR, SkyPhase.ASR_TO_MAGHRIB -> 0f to false
+            }
+            if (baseStarAlpha > 0.02f) {
+                ArchStars.forEach { star ->
+                    if (!star.extra || includeExtra) {
+                        drawCircle(
+                            color = starColor.copy(alpha = (star.alpha * baseStarAlpha).coerceIn(0f, 1f)),
+                            radius = star.r.dp.toPx() * 0.85f,
+                            center = Offset(w * star.x, h * star.y),
                         )
                     }
-                    val crescent = Path().apply {
-                        op(moonPath, cutoutPath, androidx.compose.ui.graphics.PathOperation.Difference)
-                    }
-                    drawPath(crescent, color = celestialColor)
                 }
             }
 
-            // Twin minarets
+            // Sun or Hijri-phase moon
+            when (skyPhase) {
+                SkyPhase.SUNRISE_TO_ASR -> {
+                    // Sun climbs from low-left toward zenith (high around Dhuhr) and starts down toward right.
+                    val angle = PI * (0.14 + 0.72 * p)
+                    val cx = w * (0.50f - 0.26f * cos(angle).toFloat())
+                    val cy = h * (0.52f - 0.29f * sin(angle).toFloat())
+                    drawCircle(
+                        color = Color(0xFFFFF1C7).copy(alpha = 0.28f),
+                        radius = w * 0.17f,
+                        center = Offset(cx, cy),
+                    )
+                    drawCircle(
+                        color = Color(0xFFFFF4D2),
+                        radius = w * 0.105f,
+                        center = Offset(cx, cy),
+                    )
+                }
+                SkyPhase.ASR_TO_MAGHRIB -> {
+                    val cx = w * (0.64f + 0.09f * p)
+                    val cy = h * (0.37f + 0.17f * p)
+                    drawCircle(
+                        color = Color(0xFFF6C284).copy(alpha = 0.30f),
+                        radius = w * 0.19f,
+                        center = Offset(cx, cy),
+                    )
+                    drawCircle(
+                        color = Color(0xFFFAD39B),
+                        radius = w * 0.115f,
+                        center = Offset(cx, cy),
+                    )
+                }
+                SkyPhase.ISHA_TO_LAST_THIRD, SkyPhase.LAST_THIRD_TO_FAJR -> {
+                    val cx = if (skyPhase == SkyPhase.ISHA_TO_LAST_THIRD) {
+                        w * (0.66f - 0.05f * p)
+                    } else {
+                        w * (0.61f - 0.07f * p)
+                    }
+                    val cy = if (skyPhase == SkyPhase.ISHA_TO_LAST_THIRD) {
+                        h * (0.28f + 0.07f * p)
+                    } else {
+                        h * (0.35f + 0.10f * p)
+                    }
+                    drawHijriMoon(
+                        center = Offset(cx, cy),
+                        radius = w * 0.11f,
+                        hijriDay = hijriDay,
+                        litColor = moonColor,
+                    )
+                }
+                SkyPhase.FAJR_TO_SUNRISE, SkyPhase.MAGHRIB_TO_ISHA -> Unit
+            }
+
+            // Twin minarets (fixed silhouette)
             val leftMinaret = Path().apply {
                 moveTo(w * 0.14f, h)
                 lineTo(w * 0.14f, h * 0.71f)
@@ -783,6 +909,45 @@ private fun PrayerArchIllustration(
 
         drawPath(archPath, color = borderColor, style = Stroke(width = 1.6.dp.toPx()))
     }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawHijriMoon(
+    center: Offset,
+    radius: Float,
+    hijriDay: Int,
+    litColor: Color,
+) {
+    val age = (hijriDay.toDouble() - 0.5).coerceIn(0.5, 29.5)
+    val p = age / 29.530588
+    val cosTheta = cos(2.0 * PI * p).toFloat()
+    val waxing = p <= 0.5
+
+    // Subtle earthshine disk
+    drawCircle(color = litColor.copy(alpha = 0.14f), radius = radius, center = center)
+
+    if (cosTheta < -0.96f) {
+        drawCircle(color = litColor, radius = radius, center = center)
+        return
+    }
+    if (cosTheta > 0.96f) return
+
+    val rx = abs(cosTheta) * radius
+    val outerRect = Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius)
+    val innerRect = Rect(center.x - rx, center.y - radius, center.x + rx, center.y + radius)
+    val outerSweep = if (waxing) 180f else -180f
+    val innerSweep = when {
+        waxing && cosTheta >= 0f -> -180f
+        waxing && cosTheta < 0f -> 180f
+        !waxing && cosTheta >= 0f -> 180f
+        else -> -180f
+    }
+
+    val litPath = Path().apply {
+        arcTo(rect = outerRect, startAngleDegrees = -90f, sweepAngleDegrees = outerSweep, forceMoveTo = true)
+        arcTo(rect = innerRect, startAngleDegrees = 90f, sweepAngleDegrees = innerSweep, forceMoveTo = false)
+        close()
+    }
+    drawPath(litPath, color = litColor)
 }
 
 @Composable
@@ -892,8 +1057,9 @@ private fun MethodSheet(state: PrayerUiState, viewModel: PrayerViewModel) {
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
+            .navigationBarsPadding()
             .padding(horizontal = 24.dp)
-            .padding(bottom = 32.dp),
+            .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SheetTitle("Calculation method")
@@ -922,7 +1088,7 @@ private fun MethodSheet(state: PrayerUiState, viewModel: PrayerViewModel) {
 
         if (state.settings.method == PrayerMethod.JAAFRI) {
             Text(
-                text = "Jaafri (Twelver): 16° Fajr · 4° Maghrib · 14° Isha (Leva Institute, Qom). Asr typically uses Shafi'i.",
+                text = "Ja'fari (Ithna Ashari): 16° Fajr · 4° Maghrib · 14° Isha (Leva Institute, Qom). Asr typically uses Standard.",
                 color = scheme.onSurfaceVariant,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -940,6 +1106,7 @@ private fun MethodSheet(state: PrayerUiState, viewModel: PrayerViewModel) {
             AsrMadhab.entries.forEachIndexed { idx, madhab ->
                 SheetOptionRow(
                     label = madhab.title(),
+                    subtitle = madhab.subtitle(),
                     selected = madhab == state.settings.madhab,
                     onClick = { viewModel.setMadhab(madhab) },
                 )
@@ -956,7 +1123,12 @@ private fun MethodSheet(state: PrayerUiState, viewModel: PrayerViewModel) {
 }
 
 @Composable
-private fun SheetOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun SheetOptionRow(
+    label: String,
+    subtitle: String? = null,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
     val scheme = MaterialTheme.colorScheme
     Row(
         modifier = Modifier
@@ -966,18 +1138,29 @@ private fun SheetOptionRow(label: String, selected: Boolean, onClick: () -> Unit
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = label,
-            color = if (selected) scheme.primary else scheme.onSurface,
-            fontSize = 15.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = label,
+                color = if (selected) scheme.primary else scheme.onSurface,
+                fontSize = 15.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    color = scheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                )
+            }
+        }
         if (selected) {
             Text("✓", color = scheme.primary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
+
+private fun shortestAngleDelta(from: Float, to: Float): Float =
+    ((to - from + 540f) % 360f) - 180f
 
 @Composable
 private fun QiblaSheet(state: PrayerUiState) {
@@ -989,25 +1172,48 @@ private fun QiblaSheet(state: PrayerUiState) {
     val needleColor = if (aligned) scheme.primary else scheme.onSurface
     val ring = scheme.onSurfaceVariant.copy(alpha = 0.28f)
 
+    var smoothedRing by remember { mutableFloatStateOf(0f) }
+    var smoothedNeedle by remember { mutableFloatStateOf(bearing) }
+    LaunchedEffect(heading, bearing) {
+        val targetRing = if (heading != null) -heading else 0f
+        smoothedRing += shortestAngleDelta(smoothedRing, targetRing)
+        val targetNeedle = relative ?: bearing
+        smoothedNeedle += shortestAngleDelta(smoothedNeedle, targetNeedle)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .navigationBarsPadding()
             .padding(horizontal = 24.dp)
-            .padding(bottom = 40.dp),
+            .padding(bottom = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         SheetTitle("Qibla")
         Box(
-            modifier = Modifier.size(228.dp),
+            modifier = Modifier.size(244.dp),
             contentAlignment = Alignment.Center,
         ) {
+            // Fixed 12 o'clock alignment pointer outside the rotating ring
+            Canvas(Modifier.size(244.dp)) {
+                val tipY = 12.dp.toPx()
+                val marker = Path().apply {
+                    moveTo(center.x, tipY)
+                    lineTo(center.x - 5.dp.toPx(), tipY - 8.dp.toPx())
+                    lineTo(center.x + 5.dp.toPx(), tipY - 8.dp.toPx())
+                    close()
+                }
+                drawPath(marker, color = if (aligned) scheme.primary else scheme.onSurfaceVariant.copy(alpha = 0.5f))
+            }
+
+            // Rotating dial (inset by 12dp so stroke never clips at any angle)
             Canvas(
                 Modifier
-                    .size(220.dp)
-                    .graphicsLayer { rotationZ = if (heading != null) -heading else 0f },
+                    .size(244.dp)
+                    .graphicsLayer { rotationZ = smoothedRing },
             ) {
-                val r = size.minDimension / 2f
+                val r = size.minDimension / 2f - 18.dp.toPx()
                 drawCircle(
                     color = ring,
                     radius = r,
@@ -1015,7 +1221,7 @@ private fun QiblaSheet(state: PrayerUiState) {
                 )
                 for (i in 0 until 12) {
                     val angle = (2.0 * PI * i / 12) - PI / 2.0
-                    val inner = if (i % 3 == 0) r * 0.86f else r * 0.92f
+                    val inner = if (i % 3 == 0) r - 12.dp.toPx() else r - 6.dp.toPx()
                     val dx = cos(angle).toFloat()
                     val dy = sin(angle).toFloat()
                     drawLine(
@@ -1027,34 +1233,34 @@ private fun QiblaSheet(state: PrayerUiState) {
                     )
                 }
             }
+
+            // Single tapered compass needle (inset well inside the dial)
             Canvas(
                 Modifier
-                    .size(220.dp)
-                    .graphicsLayer { rotationZ = relative ?: bearing },
+                    .size(244.dp)
+                    .graphicsLayer { rotationZ = smoothedNeedle },
             ) {
-                val r = size.minDimension / 2f
-                drawLine(
-                    color = needleColor.copy(alpha = 0.35f),
-                    start = center,
-                    end = Offset(center.x, center.y + r * 0.32f),
-                    strokeWidth = 3.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-                drawLine(
-                    color = needleColor,
-                    start = center,
-                    end = Offset(center.x, center.y - r * 0.78f),
-                    strokeWidth = 4.5.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-                drawCircle(
-                    color = needleColor,
-                    radius = 7.dp.toPx(),
-                    center = Offset(center.x, center.y - r * 0.78f),
-                    style = Fill,
-                )
-                drawCircle(color = scheme.background, radius = 5.dp.toPx(), center = center)
-                drawCircle(color = needleColor, radius = 5.dp.toPx(), center = center, style = Stroke(2.dp.toPx()))
+                val r = size.minDimension / 2f - 18.dp.toPx()
+                val tipY = center.y - r + 18.dp.toPx()
+                val tailY = center.y + r * 0.36f
+                val halfW = 6.5.dp.toPx()
+
+                val northHalf = Path().apply {
+                    moveTo(center.x, tipY)
+                    lineTo(center.x - halfW, center.y)
+                    lineTo(center.x + halfW, center.y)
+                    close()
+                }
+                val southHalf = Path().apply {
+                    moveTo(center.x, tailY)
+                    lineTo(center.x - halfW * 0.78f, center.y)
+                    lineTo(center.x + halfW * 0.78f, center.y)
+                    close()
+                }
+                drawPath(southHalf, color = needleColor.copy(alpha = 0.25f), style = Fill)
+                drawPath(northHalf, color = needleColor, style = Fill)
+                drawCircle(color = scheme.background, radius = 4.5.dp.toPx(), center = center)
+                drawCircle(color = needleColor, radius = 4.5.dp.toPx(), center = center, style = Stroke(2.dp.toPx()))
             }
         }
         Text(
