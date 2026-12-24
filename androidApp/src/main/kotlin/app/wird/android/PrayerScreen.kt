@@ -2,8 +2,13 @@ package app.wird.android
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -73,13 +78,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import app.wird.shared.prayer.ALLOWED_REMINDER_MINUTES
 import app.wird.shared.prayer.AsrMadhab
+import app.wird.shared.prayer.OBLIGATORY_PRAYERS
+import app.wird.shared.prayer.PrayerAlertConfig
+import app.wird.shared.prayer.PrayerAlertMode
 import app.wird.shared.prayer.PrayerMethod
 import app.wird.shared.prayer.PrayerName
 import app.wird.shared.prayer.PrayerSnapshot
 import app.wird.shared.prayer.PrayerUiState
 import app.wird.shared.prayer.PrayerViewModel
 import app.wird.shared.prayer.SkyPhase
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -97,13 +107,41 @@ import kotlin.math.sin
 private val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 private val HijriFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH)
 
-private val ObligatoryPrayers = listOf(
-    PrayerName.FAJR,
-    PrayerName.DHUHR,
-    PrayerName.ASR,
-    PrayerName.MAGHRIB,
-    PrayerName.ISHA,
-)
+private fun PrayerAlertMode.title(): String = when (this) {
+    PrayerAlertMode.FAJR_ADHAN -> "Fajr adhan (short)"
+    PrayerAlertMode.ADHAN -> "Adhan (short)"
+    PrayerAlertMode.SOUND -> "Default sound"
+    PrayerAlertMode.ALARM -> "Full alarm"
+    PrayerAlertMode.SILENT -> "Silent"
+    PrayerAlertMode.OFF -> "Off"
+}
+
+private fun PrayerAlertMode.subtitle(): String? = when (this) {
+    PrayerAlertMode.FAJR_ADHAN -> "Short Fajr adhan, under 30s"
+    PrayerAlertMode.ADHAN -> "Short adhan, under 30s"
+    PrayerAlertMode.ALARM -> "Loops alarm sound until dismissed"
+    else -> null
+}
+
+private fun alertOptionsFor(prayer: PrayerName): List<PrayerAlertMode> =
+    if (prayer == PrayerName.FAJR) {
+        listOf(
+            PrayerAlertMode.FAJR_ADHAN,
+            PrayerAlertMode.ADHAN,
+            PrayerAlertMode.SOUND,
+            PrayerAlertMode.ALARM,
+            PrayerAlertMode.SILENT,
+            PrayerAlertMode.OFF,
+        )
+    } else {
+        listOf(
+            PrayerAlertMode.ADHAN,
+            PrayerAlertMode.SOUND,
+            PrayerAlertMode.ALARM,
+            PrayerAlertMode.SILENT,
+            PrayerAlertMode.OFF,
+        )
+    }
 
 private fun formatTime(epochMillis: Long): String =
     TimeFormat.format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
@@ -179,6 +217,64 @@ fun PrayerScreen(viewModel: PrayerViewModel) {
     var locating by remember { mutableStateOf(false) }
     var showMethod by remember { mutableStateOf(false) }
     var showQibla by remember { mutableStateOf(false) }
+    var selectedAlertPrayer by remember { mutableStateOf<PrayerName?>(null) }
+    var notificationsAllowed by remember {
+        mutableStateOf(PrayerNotificationScheduler.areNotificationsAllowed(context))
+    }
+    var notificationsDenied by remember { mutableStateOf(false) }
+    var exactAlarmsAllowed by remember {
+        mutableStateOf(PrayerNotificationScheduler.canScheduleExactAlarms(context))
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsAllowed = PrayerNotificationScheduler.areNotificationsAllowed(context)
+                if (notificationsAllowed) notificationsDenied = false
+                exactAlarmsAllowed = PrayerNotificationScheduler.canScheduleExactAlarms(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val allowed = granted && PrayerNotificationScheduler.areNotificationsAllowed(context)
+        notificationsAllowed = allowed
+        notificationsDenied = !allowed
+        PrayerNotificationScheduler.reschedule(
+            context = context,
+            prayerSettings = state.settings,
+            notificationSettings = state.notifications,
+            force = true,
+        )
+    }
+
+    fun requestNotificationPermissionIfNeeded() {
+        val allowed = PrayerNotificationScheduler.areNotificationsAllowed(context)
+        notificationsAllowed = allowed
+        if (allowed) {
+            notificationsDenied = false
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val alreadyGranted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (alreadyGranted) {
+                // System-level notifications toggle is disabled in app settings.
+                notificationsDenied = true
+            } else {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } else {
+            notificationsDenied = true
+        }
+    }
 
     fun refreshLocation() {
         if (locating) return
@@ -234,6 +330,55 @@ fun PrayerScreen(viewModel: PrayerViewModel) {
                 state = state,
                 dark = dark,
                 onOpenMethod = { showMethod = true },
+                onSelectPrayer = { prayer ->
+                    viewModel.markAlertHintSeen()
+                    notificationsAllowed = PrayerNotificationScheduler.areNotificationsAllowed(context)
+                    exactAlarmsAllowed = PrayerNotificationScheduler.canScheduleExactAlarms(context)
+                    selectedAlertPrayer = prayer
+                },
+            )
+        }
+    }
+
+    selectedAlertPrayer?.let { prayer ->
+        ModalBottomSheet(
+            onDismissRequest = { selectedAlertPrayer = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            PrayerAlertSheet(
+                prayer = prayer,
+                prayerTimeText = formatTime(state.snapshot.schedule.timeOf(prayer)),
+                config = state.notifications.forPrayer(prayer),
+                notificationsAllowed = notificationsAllowed,
+                notificationsDenied = notificationsDenied,
+                exactAlarmsAllowed = exactAlarmsAllowed,
+                onOpenSettings = { PrayerNotificationScheduler.openNotificationSettings(context) },
+                onOpenExactAlarmSettings = { PrayerNotificationScheduler.openExactAlarmSettings(context) },
+                onSelectMode = { mode ->
+                    viewModel.setPrayerAlertMode(prayer, mode)
+                    if (mode != PrayerAlertMode.OFF) {
+                        requestNotificationPermissionIfNeeded()
+                    }
+                },
+                onSelectRemindBefore = { minutes ->
+                    viewModel.setPrayerRemindBefore(prayer, minutes)
+                    if (minutes > 0) {
+                        requestNotificationPermissionIfNeeded()
+                    }
+                },
+                onSelectBeforeSunrise = { minutes ->
+                    viewModel.setFajrRemindBeforeSunrise(minutes)
+                    if (minutes > 0) {
+                        requestNotificationPermissionIfNeeded()
+                    }
+                },
+                onApplyToAll = {
+                    viewModel.applyAlertToAll(prayer)
+                    if (state.notifications.forPrayer(prayer).isEnabledFor(prayer)) {
+                        requestNotificationPermissionIfNeeded()
+                    }
+                },
             )
         }
     }
@@ -558,10 +703,12 @@ private fun PrayerScheduleList(
     state: PrayerUiState,
     dark: Boolean,
     onOpenMethod: () -> Unit,
+    onSelectPrayer: (PrayerName) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val snap = state.snapshot
     val settings = state.settings
+    val notifications = state.notifications
     val sunriseTime = formatTime(snap.schedule.timeOf(PrayerName.SUNRISE))
     val lastThirdTime = formatTime(snap.schedule.lastThirdOfNightEpochMillis)
 
@@ -569,11 +716,21 @@ private fun PrayerScheduleList(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        ObligatoryPrayers.forEach { name ->
+        if (!notifications.hasSeenTapHint) {
+            Text(
+                text = "Tap a prayer to set its alert.",
+                color = scheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
+
+        OBLIGATORY_PRAYERS.forEach { name ->
             val millis = snap.schedule.timeOf(name)
             val isNext = name == snap.nextPrayer && !snap.isNextPrayerTomorrow
             val isCurrent = name == snap.currentPrayer
             val isPast = millis < snap.nowEpochMillis && !isCurrent && !isNext
+            val alertEnabled = notifications.forPrayer(name).isEnabledFor(name)
             val subtitle = when (name) {
                 PrayerName.FAJR -> "Ends at sunrise, $sunriseTime"
                 PrayerName.ISHA -> "Last third at $lastThirdTime"
@@ -587,7 +744,9 @@ private fun PrayerScheduleList(
                 isNext = isNext,
                 active = isCurrent,
                 past = isPast,
+                alertEnabled = alertEnabled,
                 dark = dark,
+                onClick = { onSelectPrayer(name) },
             )
         }
 
@@ -630,7 +789,9 @@ private fun PrayerRow(
     isNext: Boolean,
     active: Boolean,
     past: Boolean,
+    alertEnabled: Boolean,
     dark: Boolean,
+    onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val bgColor = if (active) {
@@ -648,7 +809,15 @@ private fun PrayerRow(
             .alpha(rowAlpha)
             .clip(RoundedCornerShape(14.dp))
             .background(bgColor)
-            .padding(horizontal = 12.dp, vertical = if (subtitle != null) 10.dp else 13.dp),
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = if (subtitle != null) 10.dp else 13.dp)
+            .semantics {
+                contentDescription = if (alertEnabled) {
+                    "${name.title()}, $timeText"
+                } else {
+                    "${name.title()}, $timeText, alert off"
+                }
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -677,6 +846,12 @@ private fun PrayerRow(
                             .size(6.dp)
                             .clip(CircleShape)
                             .background(scheme.primary),
+                    )
+                }
+                if (!alertEnabled) {
+                    BellSlashIcon(
+                        color = scheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        modifier = Modifier.size(14.dp),
                     )
                 }
             }
@@ -1035,6 +1210,272 @@ private fun PrayerTimeIcon(name: PrayerName, color: Color, iconSize: Dp = 20.dp)
                 drawLine(color, Offset(w * 0.50f, h * 0.20f), Offset(w * 0.50f, h * 0.34f), stroke.width, StrokeCap.Round)
                 drawLine(color, Offset(w * 0.18f, h * 0.46f), Offset(w * 0.27f, h * 0.52f), stroke.width, StrokeCap.Round)
                 drawLine(color, Offset(w * 0.82f, h * 0.46f), Offset(w * 0.73f, h * 0.52f), stroke.width, StrokeCap.Round)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BellSlashIcon(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(14.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val bell = Path().apply {
+            moveTo(w * 0.24f, h * 0.72f)
+            lineTo(w * 0.76f, h * 0.72f)
+            lineTo(w * 0.68f, h * 0.60f)
+            lineTo(w * 0.68f, h * 0.42f)
+            quadraticTo(w * 0.68f, h * 0.18f, w * 0.50f, h * 0.18f)
+            quadraticTo(w * 0.32f, h * 0.18f, w * 0.32f, h * 0.42f)
+            lineTo(w * 0.32f, h * 0.60f)
+            close()
+        }
+        drawPath(bell, color = color, style = stroke)
+        drawLine(
+            color = color,
+            start = Offset(w * 0.43f, h * 0.84f),
+            end = Offset(w * 0.57f, h * 0.84f),
+            strokeWidth = stroke.width,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.18f, h * 0.18f),
+            end = Offset(w * 0.82f, h * 0.84f),
+            strokeWidth = 1.5.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+private fun PrayerAlertSheet(
+    prayer: PrayerName,
+    prayerTimeText: String,
+    config: PrayerAlertConfig,
+    notificationsAllowed: Boolean,
+    notificationsDenied: Boolean,
+    exactAlarmsAllowed: Boolean,
+    onOpenSettings: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onSelectMode: (PrayerAlertMode) -> Unit,
+    onSelectRemindBefore: (Int) -> Unit,
+    onSelectBeforeSunrise: (Int) -> Unit,
+    onApplyToAll: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val alertOptions = remember(prayer) { alertOptionsFor(prayer) }
+    var appliedBanner by remember { mutableStateOf(false) }
+
+    LaunchedEffect(appliedBanner) {
+        if (appliedBanner) {
+            delay(2_000)
+            appliedBanner = false
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            SheetTitle("${prayer.title()} alert")
+            Text(
+                text = prayerTimeText,
+                color = scheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+            )
+        }
+
+        if (!notificationsAllowed && (notificationsDenied || config.isEnabledFor(prayer))) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(scheme.primary.copy(alpha = 0.12f))
+                    .border(0.75.dp, scheme.primary.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Notifications are turned off for Wird. Turn them on in Settings to receive prayer alerts.",
+                    color = scheme.onSurface,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "Settings",
+                    color = scheme.primary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenSettings)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+            }
+        }
+
+        Text(
+            text = "Alert",
+            color = scheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(scheme.background),
+        ) {
+            alertOptions.forEachIndexed { idx, mode ->
+                SheetOptionRow(
+                    label = mode.title(),
+                    subtitle = mode.subtitle(),
+                    selected = config.mode == mode,
+                    onClick = { onSelectMode(mode) },
+                )
+                if (idx < alertOptions.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        thickness = 0.5.dp,
+                        color = scheme.outlineVariant,
+                    )
+                }
+            }
+        }
+
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            config.mode == PrayerAlertMode.ALARM &&
+            !exactAlarmsAllowed
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(scheme.background)
+                    .border(0.75.dp, scheme.outlineVariant, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Allow exact alarms so prayer alarms fire on the minute.",
+                    color = scheme.onSurfaceVariant,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "Allow",
+                    color = scheme.primary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenExactAlarmSettings)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+            }
+        }
+
+        ReminderChipRow(
+            title = "Remind me before",
+            selectedMinutes = config.remindBeforeMinutes,
+            onSelect = onSelectRemindBefore,
+        )
+
+        if (prayer == PrayerName.FAJR) {
+            ReminderChipRow(
+                title = "Before sunrise",
+                selectedMinutes = config.remindBeforeSunriseMinutes,
+                onSelect = onSelectBeforeSunrise,
+            )
+        }
+
+        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(scheme.primary)
+                .clickable {
+                    onApplyToAll()
+                    appliedBanner = true
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (appliedBanner) "Applied to all prayers" else "Apply to all prayers",
+                color = scheme.onPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
+        if (prayer == PrayerName.FAJR && config.mode == PrayerAlertMode.FAJR_ADHAN) {
+            Text(
+                text = "Other prayers will use the standard short adhan. Before sunrise stays on Fajr only.",
+                color = scheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReminderChipRow(
+    title: String,
+    selectedMinutes: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            color = scheme.onSurfaceVariant,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ALLOWED_REMINDER_MINUTES.forEach { minutes ->
+                val selected = selectedMinutes == minutes
+                val label = if (minutes == 0) "Off" else "${minutes}m"
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 42.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) scheme.primary.copy(alpha = 0.16f) else scheme.background)
+                        .border(
+                            width = if (selected) 1.2.dp else 0.75.dp,
+                            color = if (selected) scheme.primary else scheme.outlineVariant,
+                            shape = RoundedCornerShape(12.dp),
+                        )
+                        .clickable { onSelect(minutes) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = label,
+                        color = if (selected) scheme.primary else scheme.onSurface,
+                        fontSize = 14.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                    )
+                }
             }
         }
     }
