@@ -49,12 +49,34 @@ data class AyahAudioTrack(
     val isCached: Boolean get() = localPath != null
 }
 
+/** Playback speed options exposed in the player settings sheet. */
+enum class PlaybackSpeed(val multiplier: Float, val label: String) {
+    NORMAL(1.0f, "1×"),
+    FAST(1.5f, "1.5×"),
+    DOUBLE(2.0f, "2×"),
+}
+
+/** Repeat behavior for ayah audio playback. */
+enum class LoopMode(val label: String) {
+    OFF("Off"),
+    SURAH("Surah"),
+    AYAH("Ayah");
+
+    fun next(): LoopMode = when (this) {
+        OFF -> SURAH
+        SURAH -> AYAH
+        AYAH -> OFF
+    }
+}
+
 /** Immutable playback + cache state rendered by both native UIs. */
 data class AudioPlaybackState(
     val isActive: Boolean = false,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val reciter: Reciter = Reciter.ALAFASY,
+    val playbackSpeed: PlaybackSpeed = PlaybackSpeed.NORMAL,
+    val loopMode: LoopMode = LoopMode.OFF,
     val currentSurahId: Int? = null,
     val currentSurahName: String? = null,
     val currentAyahNumber: Int? = null,

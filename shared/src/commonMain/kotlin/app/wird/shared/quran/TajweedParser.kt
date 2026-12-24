@@ -9,6 +9,12 @@ object TajweedParser {
     private const val OPEN_PREFIX = "<tajweed class="
     private const val CLOSE_TAG = "</tajweed>"
 
+    /** Authentic Tajweed markup for Bismillah (Al-Fatihah 1:1 from `quran.db`). */
+    const val BISMILLAH_TAJWEED_MARKUP =
+        "بِسْمِ <tajweed class=ham_wasl>ٱ</tajweed>للَّهِ <tajweed class=ham_wasl>ٱ</tajweed><tajweed class=laam_shamsiyah>ل</tajweed>رَّحْمَ<tajweed class=madda_normal>ـٰ</tajweed>نِ <tajweed class=ham_wasl>ٱ</tajweed><tajweed class=laam_shamsiyah>ل</tajweed>رَّح<tajweed class=madda_permissible>ِي</tajweed>مِ"
+
+    val bismillahSpans: List<TajweedSpan> by lazy { parse(BISMILLAH_TAJWEED_MARKUP) }
+
     fun ruleForClass(cssClass: String): TajweedRule = when (cssClass.trim().trim('"', '\'')) {
         "ham_wasl", "slnt", "laam_shamsiyah" -> TajweedRule.SILENT
         "ghunnah", "idgham_ghunnah", "idgham_shafawi", "ikhafa", "ikhafa_shafawi" -> TajweedRule.GHUNNAH

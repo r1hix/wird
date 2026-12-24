@@ -26,7 +26,11 @@ class QuranAudioViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val _uiState = MutableStateFlow(
-        AudioPlaybackState(reciter = settingsRepository.reciter.value),
+        AudioPlaybackState(
+            reciter = settingsRepository.reciter.value,
+            playbackSpeed = settingsRepository.playbackSpeed.value,
+            loopMode = settingsRepository.loopMode.value,
+        ),
     )
     val uiState: StateFlow<AudioPlaybackState> = _uiState.asStateFlow()
 
@@ -36,6 +40,16 @@ class QuranAudioViewModel(
         scope.launch {
             settingsRepository.reciter.collect { reciter ->
                 _uiState.update { it.copy(reciter = reciter) }
+            }
+        }
+        scope.launch {
+            settingsRepository.playbackSpeed.collect { speed ->
+                _uiState.update { it.copy(playbackSpeed = speed) }
+            }
+        }
+        scope.launch {
+            settingsRepository.loopMode.collect { mode ->
+                _uiState.update { it.copy(loopMode = mode) }
             }
         }
         refreshCacheSize()
@@ -94,6 +108,20 @@ class QuranAudioViewModel(
         }
     }
 
+    fun setPlaybackSpeed(speed: PlaybackSpeed) {
+        settingsRepository.setPlaybackSpeed(speed)
+    }
+
+    fun setLoopMode(mode: LoopMode) {
+        settingsRepository.setLoopMode(mode)
+    }
+
+    fun cycleLoopMode(): LoopMode {
+        val next = settingsRepository.loopMode.value.next()
+        settingsRepository.setLoopMode(next)
+        return next
+    }
+
     fun updatePlaybackStatus(
         isPlaying: Boolean,
         isBuffering: Boolean,
@@ -130,6 +158,8 @@ class QuranAudioViewModel(
         _uiState.update { current ->
             AudioPlaybackState(
                 reciter = current.reciter,
+                playbackSpeed = current.playbackSpeed,
+                loopMode = current.loopMode,
                 cacheSizeBytes = current.cacheSizeBytes,
             )
         }
