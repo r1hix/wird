@@ -20,8 +20,21 @@ class PrayerNotificationSettingsRepository(private val store: Settings = Setting
 
     fun setAlertMode(prayer: PrayerName, mode: PrayerAlertMode) {
         if (prayer !in OBLIGATORY_PRAYERS) return
-        val normalized = normalizeMode(prayer, mode)
-        store.putString(modeKey(prayer), normalized.name)
+        store.putString(modeKey(prayer), mode.name)
+        refresh()
+    }
+
+    fun setRingtone(prayer: PrayerName, id: String, name: String) {
+        if (prayer !in OBLIGATORY_PRAYERS) return
+        if (id.isBlank()) return
+        store.putString(ringtoneIdKey(prayer), id)
+        store.putString(ringtoneNameKey(prayer), name.ifBlank { DEFAULT_RINGTONE_NAME })
+        refresh()
+    }
+
+    fun setIntrusiveAlarm(prayer: PrayerName, enabled: Boolean) {
+        if (prayer !in OBLIGATORY_PRAYERS) return
+        store.putBoolean(intrusiveKey(prayer), enabled)
         refresh()
     }
 
@@ -39,15 +52,18 @@ class PrayerNotificationSettingsRepository(private val store: Settings = Setting
     }
 
     /**
-     * Copies [sourcePrayer]'s alert mode and "remind me before" lead time to every obligatory prayer.
-     * - [PrayerAlertMode.FAJR_ADHAN] maps to [PrayerAlertMode.ADHAN] for non-Fajr prayers.
-     * - Fajr's "before sunrise" reminder is left untouched.
+     * Copies [sourcePrayer]'s alert mode, ringtone, intrusive-alarm flag, and
+     * "remind before" lead time to every obligatory prayer.
+     * Fajr's "before sunrise" reminder is left untouched.
      */
     fun applyToAll(sourcePrayer: PrayerName) {
         if (sourcePrayer !in OBLIGATORY_PRAYERS) return
         val source = state.value.forPrayer(sourcePrayer)
         OBLIGATORY_PRAYERS.forEach { target ->
-            store.putString(modeKey(target), normalizeMode(target, source.mode).name)
+            store.putString(modeKey(target), source.mode.name)
+            store.putString(ringtoneIdKey(target), source.ringtoneId)
+            store.putString(ringtoneNameKey(target), source.ringtoneName)
+            store.putBoolean(intrusiveKey(target), source.intrusiveAlarm)
             store.putInt(beforeKey(target), source.remindBeforeMinutes)
         }
         refresh()
@@ -65,10 +81,14 @@ class PrayerNotificationSettingsRepository(private val store: Settings = Setting
 
     private fun load(): PrayerNotificationSettings {
         val alerts = OBLIGATORY_PRAYERS.associateWith { prayer ->
-            val mode = normalizeMode(
-                prayer,
-                enumOrDefault(store.getStringOrNull(modeKey(prayer)), PrayerAlertMode.OFF),
-            )
+            val rawMode = store.getStringOrNull(modeKey(prayer))
+            val mode = parseMode(rawMode)
+            val legacyAlarm = rawMode == "ALARM"
+            val ringtoneId = store.getStringOrNull(ringtoneIdKey(prayer))
+                ?.takeIf { it.isNotBlank() } ?: DEFAULT_RINGTONE_ID
+            val ringtoneName = store.getStringOrNull(ringtoneNameKey(prayer))
+                ?.takeIf { it.isNotBlank() } ?: DEFAULT_RINGTONE_NAME
+            val intrusive = store.getBoolean(intrusiveKey(prayer), legacyAlarm)
             val before = store.getInt(beforeKey(prayer), 0)
                 .takeIf { it in ALLOWED_REMINDER_MINUTES } ?: 0
             val beforeSunrise = if (prayer == PrayerName.FAJR) {
@@ -79,6 +99,9 @@ class PrayerNotificationSettingsRepository(private val store: Settings = Setting
             }
             PrayerAlertConfig(
                 mode = mode,
+                ringtoneId = ringtoneId,
+                ringtoneName = ringtoneName,
+                intrusiveAlarm = intrusive,
                 remindBeforeMinutes = before,
                 remindBeforeSunriseMinutes = beforeSunrise,
             )
@@ -89,17 +112,16 @@ class PrayerNotificationSettingsRepository(private val store: Settings = Setting
         )
     }
 
-    private fun normalizeMode(prayer: PrayerName, mode: PrayerAlertMode): PrayerAlertMode =
-        if (mode == PrayerAlertMode.FAJR_ADHAN && prayer != PrayerName.FAJR) {
-            PrayerAlertMode.ADHAN
-        } else {
-            mode
-        }
-
-    private inline fun <reified E : Enum<E>> enumOrDefault(name: String?, default: E): E =
-        enumValues<E>().firstOrNull { it.name == name } ?: default
+    private fun parseMode(name: String?): PrayerAlertMode = when (name) {
+        "FAJR_ADHAN" -> PrayerAlertMode.ADHAN
+        "SOUND", "ALARM" -> PrayerAlertMode.TONE
+        else -> PrayerAlertMode.entries.firstOrNull { it.name == name } ?: PrayerAlertMode.OFF
+    }
 
     private fun modeKey(prayer: PrayerName): String = "prayer.alert.${prayer.name.lowercase()}.mode"
+    private fun ringtoneIdKey(prayer: PrayerName): String = "prayer.alert.${prayer.name.lowercase()}.ringtoneId"
+    private fun ringtoneNameKey(prayer: PrayerName): String = "prayer.alert.${prayer.name.lowercase()}.ringtoneName"
+    private fun intrusiveKey(prayer: PrayerName): String = "prayer.alert.${prayer.name.lowercase()}.intrusive"
     private fun beforeKey(prayer: PrayerName): String = "prayer.alert.${prayer.name.lowercase()}.before"
 
     companion object {

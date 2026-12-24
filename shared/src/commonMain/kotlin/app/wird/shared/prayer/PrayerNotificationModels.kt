@@ -12,25 +12,58 @@ val OBLIGATORY_PRAYERS: List<PrayerName> = listOf(
 /** Allowed lead times (in minutes) for pre-prayer and before-sunrise reminders. */
 val ALLOWED_REMINDER_MINUTES: List<Int> = listOf(0, 10, 15, 30)
 
-/** Alert sound / behavior mode for an individual prayer. */
+/** Placeholder ringtone bundled option (used on iOS where browsing system ringtones is disallowed). */
+data class RingtoneOption(
+    val id: String,
+    val name: String,
+)
+
+const val DEFAULT_RINGTONE_ID: String = "dawn"
+const val DEFAULT_RINGTONE_NAME: String = "Dawn"
+
+/** Bundled iOS ringtone choices (drop matching `.caf` files into the app bundle). */
+val BUNDLED_RINGTONES: List<RingtoneOption> = listOf(
+    RingtoneOption("dawn", "Dawn"),
+    RingtoneOption("chimes", "Chimes"),
+    RingtoneOption("soft_bells", "Soft bells"),
+)
+
+/** Alert mode options shown in the per-prayer alert sheet. */
 enum class PrayerAlertMode {
-    OFF,
-    SILENT,
-    SOUND,
     ADHAN,
-    /** Fajr-specific short adhan (normalized to [ADHAN] for other prayers). */
-    FAJR_ADHAN,
-    ALARM,
+    RINGTONE,
+    TONE,
+    SILENT,
+    OFF,
 }
 
 /** Per-prayer notification configuration. */
 data class PrayerAlertConfig(
     val mode: PrayerAlertMode = PrayerAlertMode.OFF,
+    /** Selected ringtone ID (bundled tone ID on iOS; content URI string on Android). */
+    val ringtoneId: String = DEFAULT_RINGTONE_ID,
+    /** Display label for the selected ringtone. */
+    val ringtoneName: String = DEFAULT_RINGTONE_NAME,
+    /**
+     * When true and [mode] supports sound (`ADHAN`, `RINGTONE`, `TONE`), schedules a
+     * full-screen intrusive alarm (AlarmKit on iOS 26+, AlarmManager on Android).
+     */
+    val intrusiveAlarm: Boolean = false,
     /** Minutes before prayer start (0 = off, otherwise 10, 15 or 30). */
     val remindBeforeMinutes: Int = 0,
     /** Fajr-only: minutes before Sunrise (0 = off, otherwise 10, 15 or 30). */
     val remindBeforeSunriseMinutes: Int = 0,
 ) {
+    /** True when the mode produces sound (and therefore supports [intrusiveAlarm]). */
+    val supportsSound: Boolean
+        get() = mode == PrayerAlertMode.ADHAN ||
+            mode == PrayerAlertMode.RINGTONE ||
+            mode == PrayerAlertMode.TONE
+
+    /** True when an intrusive alarm should actually be scheduled for this prayer. */
+    val isAlarmActive: Boolean
+        get() = intrusiveAlarm && supportsSound
+
     /** True when either the prayer-time alert or a reminder is active for [prayer]. */
     fun isEnabledFor(prayer: PrayerName): Boolean =
         mode != PrayerAlertMode.OFF ||
@@ -49,6 +82,9 @@ data class PrayerNotificationSettings(
     fun hasAnyEnabledAlert(): Boolean =
         OBLIGATORY_PRAYERS.any { forPrayer(it).isEnabledFor(it) }
 
+    fun hasAnyIntrusiveAlarm(): Boolean =
+        OBLIGATORY_PRAYERS.any { forPrayer(it).isAlarmActive }
+
     companion object {
         fun defaultAlerts(): Map<PrayerName, PrayerAlertConfig> =
             OBLIGATORY_PRAYERS.associateWith { PrayerAlertConfig() }
@@ -62,13 +98,15 @@ enum class ScheduledNotificationKind {
     REMINDER_BEFORE_SUNRISE,
 }
 
-/** A single concrete local notification ready to be scheduled by Android or iOS. */
+/** A single concrete local alert ready to be scheduled by Android or iOS. */
 data class ScheduledPrayerNotification(
     val id: String,
     val prayer: PrayerName,
     val kind: ScheduledNotificationKind,
     val triggerAtEpochMillis: Long,
     val mode: PrayerAlertMode,
+    val ringtoneId: String = DEFAULT_RINGTONE_ID,
+    val useIntrusiveAlarm: Boolean = false,
     val title: String,
     val body: String,
     val minutesBefore: Int = 0,

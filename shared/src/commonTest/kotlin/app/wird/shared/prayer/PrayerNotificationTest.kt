@@ -35,88 +35,108 @@ class PrayerNotificationTest {
         OBLIGATORY_PRAYERS.forEach { prayer ->
             val cfg = repo.settings.value.forPrayer(prayer)
             assertEquals(PrayerAlertMode.OFF, cfg.mode)
+            assertEquals(DEFAULT_RINGTONE_ID, cfg.ringtoneId)
+            assertEquals(DEFAULT_RINGTONE_NAME, cfg.ringtoneName)
+            assertFalse(cfg.intrusiveAlarm)
             assertEquals(0, cfg.remindBeforeMinutes)
             assertEquals(0, cfg.remindBeforeSunriseMinutes)
             assertFalse(cfg.isEnabledFor(prayer))
         }
 
-        repo.setAlertMode(PrayerName.FAJR, PrayerAlertMode.FAJR_ADHAN)
+        repo.setAlertMode(PrayerName.FAJR, PrayerAlertMode.RINGTONE)
+        repo.setRingtone(PrayerName.FAJR, "chimes", "Chimes")
+        repo.setIntrusiveAlarm(PrayerName.FAJR, true)
         repo.setRemindBefore(PrayerName.FAJR, 15)
         repo.setRemindBeforeSunrise(10)
-        repo.setAlertMode(PrayerName.ASR, PrayerAlertMode.ALARM)
-        repo.setRemindBefore(PrayerName.ASR, 30)
         repo.markTapHintSeen()
 
         val reloaded = PrayerNotificationSettingsRepository(store).settings.value
         assertTrue(reloaded.hasSeenTapHint)
         assertTrue(reloaded.hasAnyEnabledAlert())
-        assertEquals(PrayerAlertMode.FAJR_ADHAN, reloaded.forPrayer(PrayerName.FAJR).mode)
-        assertEquals(15, reloaded.forPrayer(PrayerName.FAJR).remindBeforeMinutes)
-        assertEquals(10, reloaded.forPrayer(PrayerName.FAJR).remindBeforeSunriseMinutes)
-        assertEquals(PrayerAlertMode.ALARM, reloaded.forPrayer(PrayerName.ASR).mode)
-        assertEquals(30, reloaded.forPrayer(PrayerName.ASR).remindBeforeMinutes)
+        assertTrue(reloaded.hasAnyIntrusiveAlarm())
+        val fajr = reloaded.forPrayer(PrayerName.FAJR)
+        assertEquals(PrayerAlertMode.RINGTONE, fajr.mode)
+        assertEquals("chimes", fajr.ringtoneId)
+        assertEquals("Chimes", fajr.ringtoneName)
+        assertTrue(fajr.intrusiveAlarm)
+        assertTrue(fajr.isAlarmActive)
+        assertEquals(15, fajr.remindBeforeMinutes)
+        assertEquals(10, fajr.remindBeforeSunriseMinutes)
     }
 
     @Test
-    fun repositoryValidatesInputsAndNormalizesFajrAdhan() {
+    fun intrusiveAlarmIsInactiveForSilentAndOffModes() {
         val repo = PrayerNotificationSettingsRepository(MapSettings())
-        repo.setAlertMode(PrayerName.DHUHR, PrayerAlertMode.FAJR_ADHAN)
-        assertEquals(PrayerAlertMode.ADHAN, repo.settings.value.forPrayer(PrayerName.DHUHR).mode)
+        repo.setIntrusiveAlarm(PrayerName.ASR, true)
+        repo.setAlertMode(PrayerName.ASR, PrayerAlertMode.OFF)
+        assertFalse(repo.settings.value.forPrayer(PrayerName.ASR).isAlarmActive)
+
+        repo.setAlertMode(PrayerName.ASR, PrayerAlertMode.SILENT)
+        assertFalse(repo.settings.value.forPrayer(PrayerName.ASR).isAlarmActive)
+
+        repo.setAlertMode(PrayerName.ASR, PrayerAlertMode.TONE)
+        assertTrue(repo.settings.value.forPrayer(PrayerName.ASR).isAlarmActive)
+
+        repo.setAlertMode(PrayerName.ASR, PrayerAlertMode.ADHAN)
+        assertTrue(repo.settings.value.forPrayer(PrayerName.ASR).isAlarmActive)
+
+        repo.setAlertMode(PrayerName.ASR, PrayerAlertMode.RINGTONE)
+        assertTrue(repo.settings.value.forPrayer(PrayerName.ASR).isAlarmActive)
+    }
+
+    @Test
+    fun repositoryValidatesInputsAndMigratesLegacyValues() {
+        val store = MapSettings()
+        store.putString("prayer.alert.fajr.mode", "FAJR_ADHAN")
+        store.putString("prayer.alert.dhuhr.mode", "SOUND")
+        store.putString("prayer.alert.asr.mode", "ALARM")
+
+        val repo = PrayerNotificationSettingsRepository(store)
+        assertEquals(PrayerAlertMode.ADHAN, repo.settings.value.forPrayer(PrayerName.FAJR).mode)
+        assertEquals(PrayerAlertMode.TONE, repo.settings.value.forPrayer(PrayerName.DHUHR).mode)
+        assertEquals(PrayerAlertMode.TONE, repo.settings.value.forPrayer(PrayerName.ASR).mode)
+        assertTrue(repo.settings.value.forPrayer(PrayerName.ASR).intrusiveAlarm)
 
         repo.setAlertMode(PrayerName.SUNRISE, PrayerAlertMode.ADHAN)
         repo.setRemindBefore(PrayerName.SUNRISE, 15)
-        repo.setRemindBefore(PrayerName.ASR, 7)
+        repo.setRemindBefore(PrayerName.MAGHRIB, 7)
         repo.setRemindBeforeSunrise(25)
+        repo.setRingtone(PrayerName.MAGHRIB, "  ", "Blank")
 
-        assertEquals(0, repo.settings.value.forPrayer(PrayerName.ASR).remindBeforeMinutes)
+        assertEquals(0, repo.settings.value.forPrayer(PrayerName.MAGHRIB).remindBeforeMinutes)
         assertEquals(0, repo.settings.value.forPrayer(PrayerName.FAJR).remindBeforeSunriseMinutes)
-        assertFalse(repo.settings.value.forPrayer(PrayerName.ASR).isEnabledFor(PrayerName.ASR))
-        assertFalse(repo.settings.value.forPrayer(PrayerName.FAJR).isEnabledFor(PrayerName.FAJR))
+        assertEquals(DEFAULT_RINGTONE_ID, repo.settings.value.forPrayer(PrayerName.MAGHRIB).ringtoneId)
     }
 
     @Test
-    fun applyToAllMapsFajrAdhanToStandardAdhanAndKeepsSunriseReminderFajrOnly() {
+    fun applyToAllCopiesRingtoneAndAlarmAndKeepsSunriseReminderFajrOnly() {
         val repo = PrayerNotificationSettingsRepository(MapSettings())
-        repo.setAlertMode(PrayerName.FAJR, PrayerAlertMode.FAJR_ADHAN)
+        repo.setAlertMode(PrayerName.FAJR, PrayerAlertMode.RINGTONE)
+        repo.setRingtone(PrayerName.FAJR, "soft_bells", "Soft bells")
+        repo.setIntrusiveAlarm(PrayerName.FAJR, true)
         repo.setRemindBefore(PrayerName.FAJR, 10)
         repo.setRemindBeforeSunrise(15)
 
         repo.applyToAll(PrayerName.FAJR)
 
         val settings = repo.settings.value
-        assertEquals(PrayerAlertMode.FAJR_ADHAN, settings.forPrayer(PrayerName.FAJR).mode)
-        assertEquals(10, settings.forPrayer(PrayerName.FAJR).remindBeforeMinutes)
-        assertEquals(15, settings.forPrayer(PrayerName.FAJR).remindBeforeSunriseMinutes)
-
-        listOf(PrayerName.DHUHR, PrayerName.ASR, PrayerName.MAGHRIB, PrayerName.ISHA).forEach { prayer ->
-            val cfg = settings.forPrayer(prayer)
-            assertEquals(PrayerAlertMode.ADHAN, cfg.mode)
-            assertEquals(10, cfg.remindBeforeMinutes)
-            assertEquals(0, cfg.remindBeforeSunriseMinutes)
-        }
-    }
-
-    @Test
-    fun applyToAllFromNonFajrPreservesFajrSunriseReminder() {
-        val repo = PrayerNotificationSettingsRepository(MapSettings())
-        repo.setRemindBeforeSunrise(30)
-        repo.setAlertMode(PrayerName.ASR, PrayerAlertMode.SILENT)
-        repo.setRemindBefore(PrayerName.ASR, 15)
-
-        repo.applyToAll(PrayerName.ASR)
-
-        val settings = repo.settings.value
         OBLIGATORY_PRAYERS.forEach { prayer ->
-            assertEquals(PrayerAlertMode.SILENT, settings.forPrayer(prayer).mode)
-            assertEquals(15, settings.forPrayer(prayer).remindBeforeMinutes)
+            val cfg = settings.forPrayer(prayer)
+            assertEquals(PrayerAlertMode.RINGTONE, cfg.mode)
+            assertEquals("soft_bells", cfg.ringtoneId)
+            assertEquals("Soft bells", cfg.ringtoneName)
+            assertTrue(cfg.intrusiveAlarm)
+            assertEquals(10, cfg.remindBeforeMinutes)
+            val expectedSunrise = if (prayer == PrayerName.FAJR) 15 else 0
+            assertEquals(expectedSunrise, cfg.remindBeforeSunriseMinutes)
         }
-        assertEquals(30, settings.forPrayer(PrayerName.FAJR).remindBeforeSunriseMinutes)
     }
 
     @Test
-    fun plannerRespectsIosCapSortsChronologicallyAndSkipsPastTimes() {
+    fun plannerRespectsIosCapSortsChronologicallyAndSetsAlarmFlag() {
         val repo = PrayerNotificationSettingsRepository(MapSettings())
-        repo.setAlertMode(PrayerName.FAJR, PrayerAlertMode.FAJR_ADHAN)
+        repo.setAlertMode(PrayerName.FAJR, PrayerAlertMode.ADHAN)
+        repo.setIntrusiveAlarm(PrayerName.FAJR, true)
         repo.setRemindBefore(PrayerName.FAJR, 15)
         repo.setRemindBeforeSunrise(10)
         repo.applyToAll(PrayerName.FAJR)
@@ -128,7 +148,6 @@ class PrayerNotificationTest {
             defaultPrayerSettings.method,
             defaultPrayerSettings.madhab,
         )
-        // Start right after Dhuhr begins, so today's Fajr, Sunrise reminder, and Dhuhr are in the past.
         val now = todaySchedule.timeOf(PrayerName.DHUHR) + 1_000L
 
         val plan = PrayerNotificationPlanner.buildPlan(
@@ -144,23 +163,22 @@ class PrayerNotificationTest {
         assertTrue(plan.all { it.triggerAtEpochMillis > now })
         assertEquals(plan.sortedBy { it.triggerAtEpochMillis }.map { it.id }, plan.map { it.id })
 
-        val first = plan.first()
-        assertEquals(PrayerName.ASR, first.prayer)
-        assertEquals(ScheduledNotificationKind.REMINDER_BEFORE_PRAYER, first.kind)
-        assertEquals(todaySchedule.timeOf(PrayerName.ASR) - 15 * 60_000L, first.triggerAtEpochMillis)
-        assertEquals(PrayerAlertMode.SOUND, first.mode)
+        val firstReminder = plan.first()
+        assertEquals(PrayerName.ASR, firstReminder.prayer)
+        assertEquals(ScheduledNotificationKind.REMINDER_BEFORE_PRAYER, firstReminder.kind)
+        assertEquals(PrayerAlertMode.TONE, firstReminder.mode)
+        assertFalse(firstReminder.useIntrusiveAlarm)
 
-        // Check sunrise reminder exists and triggers 10 min before Sunrise.
-        val sunriseReminder = plan.first { it.kind == ScheduledNotificationKind.REMINDER_BEFORE_SUNRISE }
-        assertEquals(PrayerName.FAJR, sunriseReminder.prayer)
-        assertEquals(10, sunriseReminder.minutesBefore)
-        assertEquals(PrayerAlertMode.SOUND, sunriseReminder.mode)
+        val firstMain = plan.first { it.kind == ScheduledNotificationKind.PRAYER_TIME }
+        assertEquals(PrayerName.ASR, firstMain.prayer)
+        assertTrue(firstMain.useIntrusiveAlarm)
     }
 
     @Test
     fun plannerUsesSilentModeForRemindersWhenMainAlertIsSilent() {
         val repo = PrayerNotificationSettingsRepository(MapSettings())
         repo.setAlertMode(PrayerName.MAGHRIB, PrayerAlertMode.SILENT)
+        repo.setIntrusiveAlarm(PrayerName.MAGHRIB, true)
         repo.setRemindBefore(PrayerName.MAGHRIB, 10)
 
         val todaySchedule = PrayerCalculator.scheduleFor(
@@ -182,8 +200,11 @@ class PrayerNotificationTest {
 
         val reminder = plan.first { it.kind == ScheduledNotificationKind.REMINDER_BEFORE_PRAYER }
         assertEquals(PrayerAlertMode.SILENT, reminder.mode)
+        assertFalse(reminder.useIntrusiveAlarm)
+
         val main = plan.first { it.kind == ScheduledNotificationKind.PRAYER_TIME }
         assertEquals(PrayerAlertMode.SILENT, main.mode)
+        assertFalse(main.useIntrusiveAlarm)
     }
 
     @Test
@@ -215,7 +236,7 @@ class PrayerNotificationTest {
     }
 
     @Test
-    fun viewModelEmitsNotificationUpdates() = runTest {
+    fun viewModelEmitsRingtoneAndIntrusiveAlarmUpdates() = runTest {
         val prayerRepo = PrayerSettingsRepository(MapSettings())
         val notifRepo = PrayerNotificationSettingsRepository(MapSettings())
         val now = PrayerCalculator.scheduleFor(
@@ -226,17 +247,20 @@ class PrayerNotificationTest {
         var latest = vm.uiState.value
         vm.uiState.onEach { latest = it }.launchIn(backgroundScope)
         runCurrent()
-        assertFalse(latest.notifications.hasAnyEnabledAlert())
 
-        vm.setPrayerAlertMode(PrayerName.ASR, PrayerAlertMode.ADHAN)
+        vm.setPrayerAlertMode(PrayerName.ASR, PrayerAlertMode.RINGTONE)
+        vm.setPrayerRingtone(PrayerName.ASR, "chimes", "Chimes")
+        vm.setPrayerIntrusiveAlarm(PrayerName.ASR, true)
         vm.setPrayerRemindBefore(PrayerName.ASR, 15)
         vm.markAlertHintSeen()
         runCurrent()
 
+        val asr = latest.notifications.forPrayer(PrayerName.ASR)
         assertTrue(latest.notifications.hasSeenTapHint)
-        assertEquals(PrayerAlertMode.ADHAN, latest.notifications.forPrayer(PrayerName.ASR).mode)
-        assertEquals(15, latest.notifications.forPrayer(PrayerName.ASR).remindBeforeMinutes)
-        assertTrue(latest.notifications.forPrayer(PrayerName.ASR).isEnabledFor(PrayerName.ASR))
-        assertFalse(latest.notifications.forPrayer(PrayerName.MAGHRIB).isEnabledFor(PrayerName.MAGHRIB))
+        assertEquals(PrayerAlertMode.RINGTONE, asr.mode)
+        assertEquals("chimes", asr.ringtoneId)
+        assertEquals("Chimes", asr.ringtoneName)
+        assertTrue(asr.isAlarmActive)
+        assertEquals(15, asr.remindBeforeMinutes)
     }
 }

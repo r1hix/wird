@@ -72,6 +72,14 @@ class PrayerViewModel(
         notificationRepository.setAlertMode(prayer, mode)
     }
 
+    fun setPrayerRingtone(prayer: PrayerName, id: String, name: String) {
+        notificationRepository.setRingtone(prayer, id, name)
+    }
+
+    fun setPrayerIntrusiveAlarm(prayer: PrayerName, enabled: Boolean) {
+        notificationRepository.setIntrusiveAlarm(prayer, enabled)
+    }
+
     fun setPrayerRemindBefore(prayer: PrayerName, minutes: Int) {
         notificationRepository.setRemindBefore(prayer, minutes)
     }

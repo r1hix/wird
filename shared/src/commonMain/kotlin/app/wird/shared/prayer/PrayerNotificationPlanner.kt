@@ -8,7 +8,7 @@ import kotlin.time.Instant
 
 /**
  * Pure, deterministic planner that turns prayer settings + per-prayer alert preferences
- * into a chronologically sorted list of future local notifications.
+ * into a chronologically sorted list of future local notifications / alarms.
  *
  * iOS caps pending local notifications at 64 per app; passing [maxNotifications] = [IOS_MAX_PENDING]
  * guarantees the nearest ~6 days are always filled first.
@@ -16,6 +16,7 @@ import kotlin.time.Instant
 object PrayerNotificationPlanner {
 
     const val IOS_MAX_PENDING: Int = 64
+    const val IOS_MAX_ALARMS: Int = 25
     const val ANDROID_DEFAULT_MAX: Int = 120
     const val DEFAULT_DAYS_AHEAD: Int = 14
     const val NOTIFICATION_ID_PREFIX: String = "wird.prayer."
@@ -52,17 +53,14 @@ object PrayerNotificationPlanner {
                 val prayerTitle = displayName(prayer)
 
                 if (config.mode != PrayerAlertMode.OFF && prayerTimeMillis > nowEpochMillis) {
-                    val effectiveMode = if (config.mode == PrayerAlertMode.FAJR_ADHAN && prayer != PrayerName.FAJR) {
-                        PrayerAlertMode.ADHAN
-                    } else {
-                        config.mode
-                    }
                     planned += ScheduledPrayerNotification(
                         id = "${NOTIFICATION_ID_PREFIX}${prayer.name.lowercase()}.$dateKey.main",
                         prayer = prayer,
                         kind = ScheduledNotificationKind.PRAYER_TIME,
                         triggerAtEpochMillis = prayerTimeMillis,
-                        mode = effectiveMode,
+                        mode = config.mode,
+                        ringtoneId = config.ringtoneId,
+                        useIntrusiveAlarm = config.isAlarmActive,
                         title = prayerTitle,
                         body = "Time for $prayerTitle",
                     )
@@ -77,6 +75,7 @@ object PrayerNotificationPlanner {
                             kind = ScheduledNotificationKind.REMINDER_BEFORE_PRAYER,
                             triggerAtEpochMillis = trigger,
                             mode = reminderModeFor(config.mode),
+                            useIntrusiveAlarm = false,
                             title = "$prayerTitle in ${config.remindBeforeMinutes} min",
                             body = "$prayerTitle prayer begins in ${config.remindBeforeMinutes} minutes",
                             minutesBefore = config.remindBeforeMinutes,
@@ -94,6 +93,7 @@ object PrayerNotificationPlanner {
                             kind = ScheduledNotificationKind.REMINDER_BEFORE_SUNRISE,
                             triggerAtEpochMillis = trigger,
                             mode = reminderModeFor(config.mode),
+                            useIntrusiveAlarm = false,
                             title = "Sunrise in ${config.remindBeforeSunriseMinutes} min",
                             body = "Fajr ends at sunrise in ${config.remindBeforeSunriseMinutes} minutes",
                             minutesBefore = config.remindBeforeSunriseMinutes,
@@ -108,9 +108,9 @@ object PrayerNotificationPlanner {
             .take(maxNotifications)
     }
 
-    /** Reminders stay silent if the prayer itself is silent; otherwise use a normal alert sound. */
+    /** Reminders stay silent if the prayer itself is silent; otherwise use a short tone. */
     private fun reminderModeFor(mainMode: PrayerAlertMode): PrayerAlertMode =
-        if (mainMode == PrayerAlertMode.SILENT) PrayerAlertMode.SILENT else PrayerAlertMode.SOUND
+        if (mainMode == PrayerAlertMode.SILENT) PrayerAlertMode.SILENT else PrayerAlertMode.TONE
 
     private fun displayName(prayer: PrayerName): String = when (prayer) {
         PrayerName.FAJR -> "Fajr"
