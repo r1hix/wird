@@ -1,27 +1,18 @@
 import SwiftUI
 
-/// Two-tab root shell: Prayer and a placeholder Quran tab.
+/// Two-tab root shell: Prayer and Quran.
 struct ContentView: View {
-    let store: PrayerStore
+    let prayerStore: PrayerStore
+    let quranStore: QuranStore
 
     var body: some View {
         TabView {
-            PrayerView(store: store)
+            PrayerView(store: prayerStore)
                 .tabItem { Label("Prayer", systemImage: "moon.stars") }
-            QuranPlaceholderView()
+            QuranView(store: quranStore)
                 .tabItem { Label("Quran", systemImage: "book") }
+                .toolbar(quranStore.state.reader == nil ? .visible : .hidden, for: .tabBar)
         }
         .tint(Color("Accent"))
-    }
-}
-
-private struct QuranPlaceholderView: View {
-    var body: some View {
-        ZStack {
-            Color("Background").ignoresSafeArea()
-            Text("Quran")
-                .font(.system(size: 28, design: .serif))
-                .foregroundStyle(Color("SecondaryText"))
-        }
     }
 }
