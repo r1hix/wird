@@ -43,6 +43,22 @@ data class PrayerSchedule(
 }
 
 /**
+ * Current position within the active day/night interval for the hero progress bar.
+ */
+data class PrayerProgress(
+    val startName: PrayerName,
+    val endName: PrayerName,
+    val startEpochMillis: Long,
+    val endEpochMillis: Long,
+    /** Clamped progress fraction in `[0.0, 1.0]`. */
+    val fraction: Double,
+    /** Active night's last-third start instant when in the Isha→Fajr night window; otherwise `null`. */
+    val lastThirdEpochMillis: Long? = null,
+    /** True when the current instant is at or past [lastThirdEpochMillis]. */
+    val isInLastThird: Boolean = false,
+)
+
+/**
  * Everything a UI, widget or Live Activity needs at a given instant.
  * Immutable so it is safe to hand across the Kotlin/Swift boundary.
  */
@@ -59,6 +75,8 @@ data class PrayerSnapshot(
     val remainingMillis: Long,
     /** Qibla bearing from true north, in `[0.0, 360.0)`. */
     val qiblaBearing: Double,
+    /** Progress within the active interval (e.g., Dhuhr→Asr or Isha→Fajr). */
+    val progress: PrayerProgress,
 )
 
 /**
