@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_next_prayer_label">Next Prayer</string>
+    <string name="widget_next_prayer_description">Shows the next prayer or sunrise time and daily schedule.</string>
+    <string name="widget_read_quran_label">Read Quran</string>
+    <string name="widget_read_quran_description">Quickly resume your last-read Surah and Ayah.</string>
+</resources>
