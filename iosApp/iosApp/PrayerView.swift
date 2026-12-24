@@ -104,11 +104,46 @@ private extension AsrMadhab {
     }
 }
 
+private extension PrayerAlertMode {
+    var title: String {
+        switch self {
+        case .fajrAdhan: "Fajr adhan (short)"
+        case .adhan: "Adhan (short)"
+        case .sound: "Default sound"
+        case .alarm: "Full alarm"
+        case .silent: "Silent"
+        case .off: "Off"
+        }
+    }
+
+    var subtitle: String? {
+        switch self {
+        case .fajrAdhan: "Short Fajr adhan, under 30s"
+        case .adhan: "Short adhan, under 30s"
+        case .alarm: "Time-sensitive alert on iOS (respects silent switch)"
+        case .sound, .silent, .off: nil
+        }
+    }
+}
+
+private func alertOptions(for prayer: PrayerName) -> [PrayerAlertMode] {
+    if prayer == .fajr {
+        return [.fajrAdhan, .adhan, .sound, .alarm, .silent, .off]
+    }
+    return [.adhan, .sound, .alarm, .silent, .off]
+}
+
+private struct AlertSheetTarget: Identifiable {
+    let prayer: PrayerName
+    var id: String { prayer.name }
+}
+
 struct PrayerView: View {
     let store: PrayerStore
     @Environment(\.colorScheme) private var colorScheme
     @State private var showMethod = false
     @State private var showQibla = false
+    @State private var selectedAlertTarget: AlertSheetTarget?
 
     private var isDark: Bool { colorScheme == .dark }
 
@@ -134,6 +169,11 @@ struct PrayerView: View {
         .sheet(isPresented: $showQibla) {
             QiblaSheet(store: store)
                 .presentationDetents([.medium])
+                .presentationBackground(Color("Card"))
+        }
+        .sheet(item: $selectedAlertTarget) { target in
+            PrayerAlertSheet(store: store, prayer: target.prayer)
+                .presentationDetents([.medium, .large])
                 .presentationBackground(Color("Card"))
         }
     }
@@ -329,15 +369,25 @@ struct PrayerView: View {
     private func scheduleList(_ state: PrayerUiState) -> some View {
         let snap = state.snapshot
         let settings = state.settings
+        let notifications = state.notifications
         let sunriseTime = formatTime(snap.schedule.timeOf(name: .sunrise))
         let lastThirdTime = formatTime(snap.schedule.lastThirdOfNightEpochMillis)
 
-        return VStack(spacing: 2) {
+        return VStack(alignment: .leading, spacing: 2) {
+            if !notifications.hasSeenTapHint {
+                Text("Tap a prayer to set its alert.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color("SecondaryText"))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 4)
+            }
+
             ForEach(obligatoryPrayers, id: \.self) { name in
                 let millis = snap.schedule.timeOf(name: name)
                 let isNext = name == snap.nextPrayer && !snap.isNextPrayerTomorrow
                 let isCurrent = name == snap.currentPrayer
                 let isPast = millis < snap.nowEpochMillis && !isCurrent && !isNext
+                let alertEnabled = notifications.forPrayer(prayer: name).isEnabledFor(prayer: name)
                 let subtitle: String? = switch name {
                 case .fajr: "Ends at sunrise, \(sunriseTime)"
                 case .isha: "Last third at \(lastThirdTime)"
@@ -350,8 +400,12 @@ struct PrayerView: View {
                     subtitle: subtitle,
                     isNext: isNext,
                     active: isCurrent,
-                    past: isPast
-                )
+                    past: isPast,
+                    alertEnabled: alertEnabled
+                ) {
+                    store.markAlertHintSeen()
+                    selectedAlertTarget = AlertSheetTarget(prayer: name)
+                }
             }
 
             Rectangle()
@@ -384,47 +438,59 @@ struct PrayerView: View {
         subtitle: String?,
         isNext: Bool,
         active: Bool,
-        past: Bool
+        past: Bool,
+        alertEnabled: Bool,
+        action: @escaping () -> Void
     ) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: name.rowSymbol)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(name.iconColor(dark: isDark))
-                .frame(width: 24, alignment: .center)
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: name.rowSymbol)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(name.iconColor(dark: isDark))
+                    .frame(width: 24, alignment: .center)
 
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 7) {
-                    Text(name.title)
-                        .font(.system(size: 17, weight: active ? .semibold : .medium))
-                        .foregroundStyle(Color("PrimaryText"))
-                    if active {
-                        Circle()
-                            .fill(Color("Accent"))
-                            .frame(width: 6, height: 6)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 7) {
+                        Text(name.title)
+                            .font(.system(size: 17, weight: active ? .semibold : .medium))
+                            .foregroundStyle(Color("PrimaryText"))
+                        if active {
+                            Circle()
+                                .fill(Color("Accent"))
+                                .frame(width: 6, height: 6)
+                        }
+                        if !alertEnabled {
+                            Image(systemName: "bell.slash")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Color("SecondaryText").opacity(0.75))
+                        }
+                    }
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.system(size: 12))
+                            .monospacedDigit()
+                            .foregroundStyle(Color("SecondaryText"))
                     }
                 }
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.system(size: 12))
-                        .monospacedDigit()
-                        .foregroundStyle(Color("SecondaryText"))
-                }
+
+                Spacer()
+
+                Text(timeText)
+                    .font(.system(size: 17, weight: (active || isNext) ? .semibold : .regular))
+                    .monospacedDigit()
+                    .foregroundStyle(isNext ? Color("Accent") : Color("PrimaryText"))
             }
-
-            Spacer()
-
-            Text(timeText)
-                .font(.system(size: 17, weight: (active || isNext) ? .semibold : .regular))
-                .monospacedDigit()
-                .foregroundStyle(isNext ? Color("Accent") : Color("PrimaryText"))
+            .padding(.horizontal, 12)
+            .padding(.vertical, subtitle != nil ? 10 : 13)
+            .background(
+                active ? Color("Accent").opacity(isDark ? 0.18 : 0.13) : .clear,
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .contentShape(Rectangle())
+            .opacity(past ? 0.68 : 1.0)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, subtitle != nil ? 10 : 13)
-        .background(
-            active ? Color("Accent").opacity(isDark ? 0.18 : 0.13) : .clear,
-            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-        )
-        .opacity(past ? 0.68 : 1.0)
+        .buttonStyle(.plain)
+        .accessibilityLabel(alertEnabled ? "\(name.title), \(timeText)" : "\(name.title), \(timeText), alert off")
     }
 }
 
@@ -696,6 +762,191 @@ private struct PrayerArchIllustration: View {
         }
         .animation(.easeInOut(duration: 0.6), value: skyPhase)
         .accessibilityHidden(true)
+    }
+}
+
+private struct PrayerAlertSheet: View {
+    let store: PrayerStore
+    let prayer: PrayerName
+    @State private var appliedAll = false
+
+    private let reminderOptions: [Int32] = [0, 10, 15, 30]
+
+    var body: some View {
+        let state = store.state
+        let config = state.notifications.forPrayer(prayer: prayer)
+        let timeText = formatTime(state.snapshot.schedule.timeOf(name: prayer))
+        let modes = alertOptions(for: prayer)
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(prayer.title) alert")
+                        .font(.system(size: 20, weight: .medium, design: .serif))
+                        .foregroundStyle(Color("PrimaryText"))
+                    Text(timeText)
+                        .font(.system(size: 13))
+                        .monospacedDigit()
+                        .foregroundStyle(Color("SecondaryText"))
+                }
+
+                if store.notificationAuthState == .denied {
+                    HStack(spacing: 12) {
+                        Text("Notifications are turned off for Wird. Turn them on in Settings to receive prayer alerts.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color("PrimaryText"))
+                        Spacer(minLength: 4)
+                        Button("Settings") {
+                            store.openNotificationSettings()
+                        }
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color("Accent"))
+                    }
+                    .padding(12)
+                    .background(Color("Accent").opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(Color("Accent").opacity(0.25), lineWidth: 0.75)
+                    )
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Alert")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color("SecondaryText"))
+
+                    VStack(spacing: 0) {
+                        ForEach(Array(modes.enumerated()), id: \.element) { idx, mode in
+                            alertOptionRow(mode, selected: config.mode == mode) {
+                                store.setAlertMode(for: prayer, mode: mode)
+                            }
+                            if idx < modes.count - 1 {
+                                Rectangle()
+                                    .fill(Color("PrimaryText").opacity(0.1))
+                                    .frame(height: 0.5)
+                                    .padding(.horizontal, 16)
+                            }
+                        }
+                    }
+                    .background(Color("Background"), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+
+                reminderRow(
+                    title: "Remind me before",
+                    selectedMinutes: config.remindBeforeMinutes
+                ) { minutes in
+                    store.setRemindBefore(for: prayer, minutes: minutes)
+                }
+
+                if prayer == .fajr {
+                    reminderRow(
+                        title: "Before sunrise",
+                        selectedMinutes: config.remindBeforeSunriseMinutes
+                    ) { minutes in
+                        store.setFajrRemindBeforeSunrise(minutes: minutes)
+                    }
+                }
+
+                Button {
+                    store.applyAlertToAll(from: prayer)
+                    appliedAll = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(2))
+                        appliedAll = false
+                    }
+                } label: {
+                    Text(appliedAll ? "Applied to all prayers" : "Apply to all prayers")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .background(Color("Accent"), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
+
+                if prayer == .fajr && config.mode == .fajrAdhan {
+                    Text("Other prayers will use the standard short adhan. Before sunrise stays on Fajr only.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color("SecondaryText"))
+                        .padding(.horizontal, 4)
+                }
+            }
+            .padding(24)
+        }
+        .task {
+            await store.refreshNotificationAuth()
+        }
+    }
+
+    private func alertOptionRow(
+        _ mode: PrayerAlertMode,
+        selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(mode.title)
+                        .font(.system(size: 15, weight: selected ? .semibold : .regular))
+                    if let subtitle = mode.subtitle {
+                        Text(subtitle)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color("SecondaryText"))
+                    }
+                }
+                Spacer()
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .semibold))
+                }
+            }
+            .foregroundStyle(selected ? Color("Accent") : Color("PrimaryText"))
+            .padding(.horizontal, 16)
+            .padding(.vertical, mode.subtitle != nil ? 10 : 12)
+            .frame(minHeight: 48)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func reminderRow(
+        title: String,
+        selectedMinutes: Int32,
+        onSelect: @escaping (Int32) -> Void
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Color("SecondaryText"))
+
+            HStack(spacing: 8) {
+                ForEach(reminderOptions, id: \.self) { minutes in
+                    let selected = selectedMinutes == minutes
+                    let label = minutes == 0 ? "Off" : "\(minutes)m"
+                    Button {
+                        onSelect(minutes)
+                    } label: {
+                        Text(label)
+                            .font(.system(size: 14, weight: selected ? .semibold : .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(selected ? Color("Accent") : Color("PrimaryText"))
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .background(
+                                selected ? Color("Accent").opacity(0.16) : Color("Background"),
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(
+                                        selected ? Color("Accent") : Color("PrimaryText").opacity(0.12),
+                                        lineWidth: selected ? 1.2 : 0.75
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 }
 

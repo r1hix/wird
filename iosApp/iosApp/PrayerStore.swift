@@ -11,11 +11,15 @@ final class PrayerStore {
     private(set) var state: PrayerUiState
     private(set) var isLocating = false
     private(set) var heading: Double?
+    private(set) var notificationAuthState: NotificationAuthState = .notDetermined
 
     private let viewModel: PrayerViewModel
     private let location = LocationService()
+    private let notificationScheduler = PrayerNotificationScheduler.shared
     private var observation: Task<Void, Never>?
+    private var timeZoneObserver: NSObjectProtocol?
     private var lastSyncedWidgetSettings: WidgetPrayerSettings?
+    private var lastScheduleKey: String?
 
     init() {
         let viewModel = PrayerViewModel()
@@ -23,11 +27,27 @@ final class PrayerStore {
         self.state = viewModel.uiState.value
         syncWidgetSettings(viewModel.uiState.value.settings)
         location.onHeading = { [weak self] value in self?.heading = value }
+
+        timeZoneObserver = NotificationCenter.default.addObserver(
+            forName: .NSSystemTimeZoneDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.rescheduleNotifications(force: true)
+            }
+        }
+
         observation = Task { [weak self] in
             for await next in viewModel.uiState {
                 self?.state = next
                 self?.syncWidgetSettings(next.settings)
+                self?.rescheduleNotificationsIfChanged(next)
             }
+        }
+
+        Task { [weak self] in
+            await self?.refreshNotificationAuth()
         }
     }
 
@@ -45,6 +65,71 @@ final class PrayerStore {
         WidgetCenter.shared.reloadTimelines(ofKind: WirdAppGroup.nextPrayerWidgetKind)
     }
 
+    private func scheduleKey(for state: PrayerUiState) -> String {
+        let alerts = PrayerNotificationModelsKt.OBLIGATORY_PRAYERS.map { prayer -> String in
+            let cfg = state.notifications.forPrayer(prayer: prayer)
+            return "\(prayer.name):\(cfg.mode.name):\(cfg.remindBeforeMinutes):\(cfg.remindBeforeSunriseMinutes)"
+        }.joined(separator: ",")
+        return "\(state.settings.latitude),\(state.settings.longitude)|\(state.settings.method.name)|\(state.settings.madhab.name)|\(TimeZone.current.identifier)|\(alerts)"
+    }
+
+    private func rescheduleNotificationsIfChanged(_ state: PrayerUiState) {
+        let key = scheduleKey(for: state)
+        guard key != lastScheduleKey else { return }
+        lastScheduleKey = key
+        Task { [weak self] in
+            guard let self else { return }
+            await notificationScheduler.reschedule(
+                prayerSettings: state.settings,
+                notificationSettings: state.notifications,
+                force: false
+            )
+        }
+    }
+
+    func rescheduleNotifications(force: Bool = true) {
+        lastScheduleKey = scheduleKey(for: state)
+        let snapshot = state
+        Task { [weak self] in
+            guard let self else { return }
+            notificationAuthState = await notificationScheduler.authorizationState()
+            await notificationScheduler.reschedule(
+                prayerSettings: snapshot.settings,
+                notificationSettings: snapshot.notifications,
+                force: force
+            )
+        }
+    }
+
+    func handleAppDidBecomeActive() {
+        rescheduleNotifications(force: true)
+    }
+
+    func handleAppEnteredBackground() {
+        notificationScheduler.scheduleBackgroundRefreshIfNeeded(
+            hasEnabledAlerts: state.notifications.hasAnyEnabledAlert()
+        )
+    }
+
+    func refreshNotificationAuth() async {
+        notificationAuthState = await notificationScheduler.authorizationState()
+    }
+
+    func requestNotificationPermissionIfNeeded() {
+        Task { [weak self] in
+            guard let self else { return }
+            let status = await notificationScheduler.requestAuthorizationIfNeeded()
+            notificationAuthState = status
+            if status == .authorized {
+                rescheduleNotifications(force: true)
+            }
+        }
+    }
+
+    func openNotificationSettings() {
+        notificationScheduler.openSettings()
+    }
+
     func refreshLocation() {
         guard !isLocating else { return }
         isLocating = true
@@ -58,6 +143,39 @@ final class PrayerStore {
 
     func setMethod(_ method: PrayerMethod) { viewModel.setMethod(method: method) }
     func setMadhab(_ madhab: AsrMadhab) { viewModel.setMadhab(madhab: madhab) }
+
+    func setAlertMode(for prayer: PrayerName, mode: PrayerAlertMode) {
+        viewModel.setPrayerAlertMode(prayer: prayer, mode: mode)
+        if mode != .off {
+            requestNotificationPermissionIfNeeded()
+        }
+    }
+
+    func setRemindBefore(for prayer: PrayerName, minutes: Int32) {
+        viewModel.setPrayerRemindBefore(prayer: prayer, minutes: minutes)
+        if minutes > 0 {
+            requestNotificationPermissionIfNeeded()
+        }
+    }
+
+    func setFajrRemindBeforeSunrise(minutes: Int32) {
+        viewModel.setFajrRemindBeforeSunrise(minutes: minutes)
+        if minutes > 0 {
+            requestNotificationPermissionIfNeeded()
+        }
+    }
+
+    func applyAlertToAll(from prayer: PrayerName) {
+        let shouldRequest = state.notifications.forPrayer(prayer: prayer).isEnabledFor(prayer: prayer)
+        viewModel.applyAlertToAll(sourcePrayer: prayer)
+        if shouldRequest {
+            requestNotificationPermissionIfNeeded()
+        }
+    }
+
+    func markAlertHintSeen() {
+        viewModel.markAlertHintSeen()
+    }
 
     func startHeading() { location.startHeading() }
     func stopHeading() {
