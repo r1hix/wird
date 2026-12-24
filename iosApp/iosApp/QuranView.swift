@@ -24,9 +24,9 @@ private func tajweedColor(_ rule: TajweedRule, dark: Bool, fallback: Color) -> C
     }
 }
 
-private func tajweedAttributedString(ayah: Ayah, dark: Bool, fallback: Color) -> AttributedString {
+private func tajweedAttributedString(spans: [TajweedSpan], dark: Bool, fallback: Color) -> AttributedString {
     var result = AttributedString()
-    for span in ayah.tajweedSpans {
+    for span in spans {
         var part = AttributedString(span.text)
         part.foregroundColor = tajweedColor(span.rule, dark: dark, fallback: fallback)
         result.append(part)
@@ -37,7 +37,6 @@ private func tajweedAttributedString(ayah: Ayah, dark: Bool, fallback: Color) ->
 struct QuranView: View {
     let store: QuranStore
     let audioStore: AudioStore
-    let onOpenReciterSheet: () -> Void
     @Environment(\.colorScheme) private var colorScheme
     @State private var showSearch = false
     @State private var showDisplay = false
@@ -101,14 +100,10 @@ struct QuranView: View {
             }
         }
         .sheet(isPresented: $showDisplay) {
-            DisplaySheet(
+            ReadingSheet(
                 store: store,
-                audioStore: audioStore,
                 isDark: isDark,
-                onOpenReciterSheet: {
-                    showDisplay = false
-                    onOpenReciterSheet()
-                }
+                onDone: { showDisplay = false }
             )
             .presentationDetents([.medium, .large])
             .presentationBackground(Color("Card"))
@@ -328,7 +323,7 @@ private struct QuranIndexView: View {
                 Text("No saved ayahs")
                     .font(.system(size: 16, design: .serif))
                     .foregroundStyle(Color("PrimaryText"))
-                Text("Tap Save on any ayah while reading.")
+                Text("Tap the bookmark icon on any ayah while reading.")
                     .font(.system(size: 13))
                     .foregroundStyle(Color("SecondaryText"))
                     .multilineTextAlignment(.center)
@@ -417,15 +412,12 @@ private struct QuranReaderView: View {
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             if surah.bismillahPre {
-                                Text(settings.script == .indopak ? bismillahIndopak : bismillahUthmani)
-                                    .font(quranFont(settings.script, size: CGFloat(settings.fontSizeSp * 0.95)))
-                                    .foregroundStyle(Color("PrimaryText"))
-                                    .lineSpacing(CGFloat(settings.fontSizeSp))
-                                    .multilineTextAlignment(.center)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.horizontal, 24)
-                                    .padding(.vertical, 22)
-                                    .environment(\.layoutDirection, .rightToLeft)
+                                BismillahBanner(
+                                    text: settings.script == .indopak ? bismillahIndopak : bismillahUthmani,
+                                    script: settings.script,
+                                    fontSize: CGFloat(settings.fontSizeSp),
+                                    isDark: isDark
+                                )
                                 divider
                             }
 
@@ -540,14 +532,6 @@ private struct QuranReaderView: View {
                     .padding(.horizontal, 9)
                     .padding(.vertical, 3)
                     .background((isLastRead || isAudioActive) ? Color("Accent").opacity(0.15) : Color("Card"), in: Capsule())
-                ZStack {
-                    Circle()
-                        .fill(isAudioActive ? Color("Accent") : Color("Card"))
-                        .frame(width: 22, height: 22)
-                    Image(systemName: isAudioPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 8))
-                        .foregroundStyle(isAudioActive ? Color("Background") : Color("SecondaryText"))
-                }
                 if ayah.sajdah {
                     Text("Sajdah")
                         .font(.system(size: 11))
@@ -557,20 +541,36 @@ private struct QuranReaderView: View {
                         .background(Color("Accent").opacity(0.15), in: Capsule())
                 }
                 Spacer()
-                Button { onToggleBookmark(ayah) } label: {
-                    Text(isBookmarked ? "Saved" : "Save")
-                        .font(.system(size: 12))
-                        .foregroundStyle(isBookmarked ? Color("Accent") : Color("SecondaryText").opacity(0.7))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(isBookmarked ? Color("Accent").opacity(0.15) : .clear, in: Capsule())
+                Button { onPlayAyah(ayah) } label: {
+                    ZStack {
+                        Circle()
+                            .fill(isAudioActive ? Color("Accent") : Color("Card"))
+                            .frame(width: 30, height: 30)
+                        Image(systemName: isAudioPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 10))
+                            .foregroundStyle(isAudioActive ? Color("Background") : Color("SecondaryText"))
+                    }
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(isAudioPlaying ? "Pause ayah" : "Play ayah")
+
+                Button { onToggleBookmark(ayah) } label: {
+                    ZStack {
+                        Circle()
+                            .fill(isBookmarked ? Color("Accent").opacity(0.15) : .clear)
+                            .frame(width: 30, height: 30)
+                        Image(systemName: isBookmarked ? "bookmark.fill" : "bookmark")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(isBookmarked ? Color("Accent") : Color("SecondaryText").opacity(0.8))
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isBookmarked ? "Remove bookmark" : "Bookmark ayah")
             }
 
             Group {
                 if useTajweed {
-                    Text(tajweedAttributedString(ayah: ayah, dark: isDark, fallback: Color("PrimaryText")))
+                    Text(tajweedAttributedString(spans: ayah.tajweedSpans, dark: isDark, fallback: Color("PrimaryText")))
                 } else {
                     Text(ayah.textFor(script: settings.script))
                         .foregroundStyle(Color("PrimaryText"))
@@ -578,8 +578,9 @@ private struct QuranReaderView: View {
             }
             .font(quranFont(settings.script, size: size))
             .lineSpacing(size)
-            .multilineTextAlignment(.trailing)
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            // Inside .rightToLeft layoutDirection, .leading maps to the physical RIGHT edge.
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.layoutDirection, .rightToLeft)
 
             if settings.showTranslation {
@@ -617,32 +618,166 @@ private struct QuranReaderView: View {
     }
 }
 
-private struct DisplaySheet: View {
-    let store: QuranStore
-    let audioStore: AudioStore
+private struct BismillahBanner: View {
+    let text: String
+    let script: QuranScript
+    let fontSize: CGFloat
     let isDark: Bool
-    let onOpenReciterSheet: () -> Void
+
+    var body: some View {
+        let ornament = isDark
+            ? Color(hex: 0xC4AB75).opacity(0.62)
+            : Color(hex: 0xA68B56).opacity(0.72)
+        let ornamentSoft = ornament.opacity(0.35)
+        let textColor = isDark ? Color(hex: 0xE3CFA3) : Color(hex: 0x7D632E)
+
+        ZStack {
+            Canvas { context, size in
+                let w = size.width
+                let h = size.height
+                let cy = h / 2
+                let sideInset: CGFloat = 34
+                let frameLeft = sideInset
+                let frameRight = w - sideInset
+                let frameW = max(frameRight - frameLeft, 1)
+                let stroke = StrokeStyle(lineWidth: 1)
+
+                let leftEnd = max(frameLeft - 14, 0)
+                if leftEnd > 0 {
+                    var line = Path()
+                    line.move(to: CGPoint(x: 0, y: cy))
+                    line.addLine(to: CGPoint(x: leftEnd, y: cy))
+                    context.stroke(
+                        line,
+                        with: .linearGradient(
+                            Gradient(colors: [.clear, ornament]),
+                            startPoint: CGPoint(x: 0, y: cy),
+                            endPoint: CGPoint(x: leftEnd, y: cy)
+                        ),
+                        style: stroke
+                    )
+                }
+
+                let rightStart = min(frameRight + 14, w)
+                if w > rightStart {
+                    var line = Path()
+                    line.move(to: CGPoint(x: rightStart, y: cy))
+                    line.addLine(to: CGPoint(x: w, y: cy))
+                    context.stroke(
+                        line,
+                        with: .linearGradient(
+                            Gradient(colors: [ornament, .clear]),
+                            startPoint: CGPoint(x: rightStart, y: cy),
+                            endPoint: CGPoint(x: w, y: cy)
+                        ),
+                        style: stroke
+                    )
+                }
+
+                func drawFinial(xEdge: CGFloat, dir: CGFloat) {
+                    var outer = Path()
+                    outer.move(to: CGPoint(x: xEdge, y: cy - 18))
+                    outer.addCurve(
+                        to: CGPoint(x: xEdge + dir * 15, y: cy),
+                        control1: CGPoint(x: xEdge + dir * 7, y: cy - 17),
+                        control2: CGPoint(x: xEdge + dir * 9, y: cy - 6)
+                    )
+                    outer.addCurve(
+                        to: CGPoint(x: xEdge, y: cy + 18),
+                        control1: CGPoint(x: xEdge + dir * 9, y: cy + 6),
+                        control2: CGPoint(x: xEdge + dir * 7, y: cy + 17)
+                    )
+
+                    var inner = Path()
+                    inner.move(to: CGPoint(x: xEdge + dir * 1.5, y: cy - 11))
+                    inner.addCurve(
+                        to: CGPoint(x: xEdge + dir * 9.5, y: cy),
+                        control1: CGPoint(x: xEdge + dir * 5, y: cy - 10),
+                        control2: CGPoint(x: xEdge + dir * 6, y: cy - 4)
+                    )
+                    inner.addCurve(
+                        to: CGPoint(x: xEdge + dir * 1.5, y: cy + 11),
+                        control1: CGPoint(x: xEdge + dir * 6, y: cy + 4),
+                        control2: CGPoint(x: xEdge + dir * 5, y: cy + 10)
+                    )
+                    inner.closeSubpath()
+
+                    context.fill(outer, with: .color(ornamentSoft))
+                    context.stroke(outer, with: .color(ornament), style: stroke)
+                    context.fill(inner, with: .color(ornament.opacity(0.6)))
+                }
+
+                drawFinial(xEdge: frameLeft, dir: -1)
+                drawFinial(xEdge: frameRight, dir: 1)
+
+                let rect = CGRect(x: frameLeft, y: 0, width: frameW, height: h)
+                let framePath = Path(roundedRect: rect, cornerRadius: 12, style: .continuous)
+                context.fill(framePath, with: .color(ornamentSoft.opacity(0.08)))
+                context.stroke(framePath, with: .color(ornament), style: stroke)
+            }
+
+            Text(text)
+                .font(quranFont(script, size: fontSize * 0.88))
+                .foregroundStyle(textColor)
+                .lineSpacing(fontSize)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 46)
+                .padding(.vertical, 10)
+                .environment(\.layoutDirection, .rightToLeft)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 18)
+    }
+}
+
+private struct ReadingSheet: View {
+    let store: QuranStore
+    let isDark: Bool
+    let onDone: () -> Void
 
     var body: some View {
         let settings = store.state.settings
         let size = CGFloat(settings.fontSizeSp)
+        let useTajweed = settings.tajweedEnabled && settings.script == .uthmani
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Display")
-                    .font(.system(size: 20, design: .serif))
-                    .foregroundStyle(Color("PrimaryText"))
+                HStack {
+                    Text("Reading")
+                        .font(.system(size: 20, design: .serif))
+                        .foregroundStyle(Color("PrimaryText"))
+                    Spacer()
+                    Button("Done", action: onDone)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color("Accent"))
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 36)
+                        .background(Color("Accent").opacity(0.15), in: Capsule())
+                        .buttonStyle(.plain)
+                }
 
-                Text(settings.script == .indopak ? bismillahIndopak : bismillahUthmani)
-                    .font(quranFont(settings.script, size: size * 0.9))
-                    .lineSpacing(size)
-                    .foregroundStyle(Color("PrimaryText"))
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(Color("Background"), in: RoundedRectangle(cornerRadius: 18))
-                    .environment(\.layoutDirection, .rightToLeft)
+                Group {
+                    if useTajweed {
+                        Text(
+                            tajweedAttributedString(
+                                spans: TajweedParser.shared.bismillahSpans,
+                                dark: isDark,
+                                fallback: Color("PrimaryText")
+                            )
+                        )
+                    } else {
+                        Text(settings.script == .indopak ? bismillahIndopak : bismillahUthmani)
+                            .foregroundStyle(Color("PrimaryText"))
+                    }
+                }
+                .font(quranFont(settings.script, size: size * 0.9))
+                .lineSpacing(size)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Color("Background"), in: RoundedRectangle(cornerRadius: 18))
+                .environment(\.layoutDirection, .rightToLeft)
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("SCRIPT")
@@ -668,6 +803,21 @@ private struct DisplaySheet: View {
                 }
 
                 Toggle(isOn: Binding(
+                    get: { settings.showTranslation },
+                    set: { store.setShowTranslation($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("English translation")
+                            .font(.system(size: 16))
+                            .foregroundStyle(Color("PrimaryText"))
+                        Text("Saheeh International")
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color("SecondaryText"))
+                    }
+                }
+                .tint(Color("Accent"))
+
+                Toggle(isOn: Binding(
                     get: { settings.tajweedEnabled },
                     set: { store.setTajweedEnabled($0) }
                 )) {
@@ -685,21 +835,6 @@ private struct DisplaySheet: View {
                 if settings.tajweedEnabled {
                     tajweedLegend
                 }
-
-                Toggle(isOn: Binding(
-                    get: { settings.showTranslation },
-                    set: { store.setShowTranslation($0) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("English translation")
-                            .font(.system(size: 16))
-                            .foregroundStyle(Color("PrimaryText"))
-                        Text("Saheeh International")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color("SecondaryText"))
-                    }
-                }
-                .tint(Color("Accent"))
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
@@ -721,27 +856,6 @@ private struct DisplaySheet: View {
                     )
                     .tint(Color("Accent"))
                 }
-
-                Button(action: onOpenReciterSheet) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Reciter")
-                                .font(.system(size: 15))
-                                .foregroundStyle(Color("PrimaryText"))
-                            Text("\(audioStore.state.reciter.displayName) · \(formatCacheBytes(audioStore.state.cacheSizeBytes)) cached")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Color("SecondaryText"))
-                        }
-                        Spacer()
-                        Text("Change ›")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Color("Accent"))
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(Color("Background"), in: RoundedRectangle(cornerRadius: 16))
-                }
-                .buttonStyle(.plain)
             }
             .padding(24)
         }
