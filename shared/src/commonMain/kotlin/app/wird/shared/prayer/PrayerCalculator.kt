@@ -97,16 +97,30 @@ object PrayerCalculator {
 
         val next: PrayerTime
         val tomorrow: Boolean
+        val tomorrowSchedule: PrayerSchedule?
         if (upcoming != null) {
             next = upcoming
             tomorrow = false
+            tomorrowSchedule = null
         } else {
-            val tomorrowSchedule = scheduleFor(
+            val nextDay = scheduleFor(
                 today.plus(1, DateTimeUnit.DAY), latitude, longitude, method, madhab,
             )
-            next = PrayerTime(PrayerName.FAJR, tomorrowSchedule.timeOf(PrayerName.FAJR))
+            tomorrowSchedule = nextDay
+            next = PrayerTime(PrayerName.FAJR, nextDay.timeOf(PrayerName.FAJR))
             tomorrow = true
         }
+
+        val progress = computeProgress(
+            today = today,
+            schedule = schedule,
+            tomorrowSchedule = tomorrowSchedule,
+            nowEpochMillis = nowEpochMillis,
+            latitude = latitude,
+            longitude = longitude,
+            method = method,
+            madhab = madhab,
+        )
 
         return PrayerSnapshot(
             nowEpochMillis = nowEpochMillis,
@@ -117,6 +131,140 @@ object PrayerCalculator {
             isNextPrayerTomorrow = tomorrow,
             remainingMillis = (next.epochMillis - nowEpochMillis).coerceAtLeast(0L),
             qiblaBearing = qiblaBearing(latitude, longitude),
+            progress = progress,
+        )
+    }
+
+    private fun computeProgress(
+        today: LocalDate,
+        schedule: PrayerSchedule,
+        tomorrowSchedule: PrayerSchedule?,
+        nowEpochMillis: Long,
+        latitude: Double,
+        longitude: Double,
+        method: PrayerMethod,
+        madhab: AsrMadhab,
+    ): PrayerProgress {
+        val fajr = schedule.timeOf(PrayerName.FAJR)
+        val sunrise = schedule.timeOf(PrayerName.SUNRISE)
+        val dhuhr = schedule.timeOf(PrayerName.DHUHR)
+        val asr = schedule.timeOf(PrayerName.ASR)
+        val maghrib = schedule.timeOf(PrayerName.MAGHRIB)
+        val isha = schedule.timeOf(PrayerName.ISHA)
+
+        val startName: PrayerName
+        val endName: PrayerName
+        val startMillis: Long
+        val endMillis: Long
+        val skyPhase: SkyPhase
+        val skyStartMillis: Long
+        val skyEndMillis: Long
+        var lastThird: Long? = null
+
+        when {
+            nowEpochMillis < fajr -> {
+                val yesterday = scheduleFor(
+                    today.plus(-1, DateTimeUnit.DAY), latitude, longitude, method, madhab,
+                )
+                val yesterdayIsha = yesterday.timeOf(PrayerName.ISHA)
+                val yesterdayLastThird = yesterday.lastThirdOfNightEpochMillis
+                startName = PrayerName.ISHA
+                endName = PrayerName.FAJR
+                startMillis = yesterdayIsha
+                endMillis = fajr
+                lastThird = yesterdayLastThird
+                if (nowEpochMillis < yesterdayLastThird) {
+                    skyPhase = SkyPhase.ISHA_TO_LAST_THIRD
+                    skyStartMillis = yesterdayIsha
+                    skyEndMillis = yesterdayLastThird
+                } else {
+                    skyPhase = SkyPhase.LAST_THIRD_TO_FAJR
+                    skyStartMillis = yesterdayLastThird
+                    skyEndMillis = fajr
+                }
+            }
+            nowEpochMillis < sunrise -> {
+                startName = PrayerName.FAJR
+                endName = PrayerName.SUNRISE
+                startMillis = fajr
+                endMillis = sunrise
+                skyPhase = SkyPhase.FAJR_TO_SUNRISE
+                skyStartMillis = fajr
+                skyEndMillis = sunrise
+            }
+            nowEpochMillis < dhuhr -> {
+                startName = PrayerName.SUNRISE
+                endName = PrayerName.DHUHR
+                startMillis = sunrise
+                endMillis = dhuhr
+                skyPhase = SkyPhase.SUNRISE_TO_ASR
+                skyStartMillis = sunrise
+                skyEndMillis = asr
+            }
+            nowEpochMillis < asr -> {
+                startName = PrayerName.DHUHR
+                endName = PrayerName.ASR
+                startMillis = dhuhr
+                endMillis = asr
+                skyPhase = SkyPhase.SUNRISE_TO_ASR
+                skyStartMillis = sunrise
+                skyEndMillis = asr
+            }
+            nowEpochMillis < maghrib -> {
+                startName = PrayerName.ASR
+                endName = PrayerName.MAGHRIB
+                startMillis = asr
+                endMillis = maghrib
+                skyPhase = SkyPhase.ASR_TO_MAGHRIB
+                skyStartMillis = asr
+                skyEndMillis = maghrib
+            }
+            nowEpochMillis < isha -> {
+                startName = PrayerName.MAGHRIB
+                endName = PrayerName.ISHA
+                startMillis = maghrib
+                endMillis = isha
+                skyPhase = SkyPhase.MAGHRIB_TO_ISHA
+                skyStartMillis = maghrib
+                skyEndMillis = isha
+            }
+            else -> {
+                val nextDay = tomorrowSchedule ?: scheduleFor(
+                    today.plus(1, DateTimeUnit.DAY), latitude, longitude, method, madhab,
+                )
+                val tomorrowFajr = nextDay.timeOf(PrayerName.FAJR)
+                val tonightLastThird = schedule.lastThirdOfNightEpochMillis
+                startName = PrayerName.ISHA
+                endName = PrayerName.FAJR
+                startMillis = isha
+                endMillis = tomorrowFajr
+                lastThird = tonightLastThird
+                if (nowEpochMillis < tonightLastThird) {
+                    skyPhase = SkyPhase.ISHA_TO_LAST_THIRD
+                    skyStartMillis = isha
+                    skyEndMillis = tonightLastThird
+                } else {
+                    skyPhase = SkyPhase.LAST_THIRD_TO_FAJR
+                    skyStartMillis = tonightLastThird
+                    skyEndMillis = tomorrowFajr
+                }
+            }
+        }
+
+        val span = (endMillis - startMillis).coerceAtLeast(1L)
+        val fraction = ((nowEpochMillis - startMillis).toDouble() / span.toDouble()).coerceIn(0.0, 1.0)
+        val skySpan = (skyEndMillis - skyStartMillis).coerceAtLeast(1L)
+        val skyProgress = ((nowEpochMillis - skyStartMillis).toDouble() / skySpan.toDouble()).coerceIn(0.0, 1.0)
+        return PrayerProgress(
+            startName = startName,
+            endName = endName,
+            startEpochMillis = startMillis,
+            endEpochMillis = endMillis,
+            fraction = fraction,
+            skyPhase = skyPhase,
+            skyProgress = skyProgress,
+            lastThirdEpochMillis = lastThird,
+            isInLastThird = lastThird != null && nowEpochMillis >= lastThird,
         )
     }
 
