@@ -32,10 +32,14 @@ No accounts. No analytics. No streaks, gamification, or backend servers.
   - **iOS:** `AVQueuePlayer` + `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter`.
 - Advancing audio automatically updates the persisted **Continue Reading** ayah across the app (and the iOS **Read Quran** widget).
 
-### iOS Widgets
-- **Next Prayer Widget** (`WirdNextPrayerWidget`) — Small, Medium, Lock Screen Rectangular/Circular/Inline. Computes times locally from `:shared`'s `PrayerCalculator` and includes **Sunrise** in the progression.
-- **Read Quran Widget** (`WirdReadQuranWidget`) — Small, Medium, Lock Screen Rectangular/Circular. Shows your last-read Surah (English + Arabic in Uthmani font), Ayah/Juz, progress bar, and deep-links straight back to that verse.
-- **Lock Screen Media Controls** — Handled natively by iOS via `AVQueuePlayer` + `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` (no redundant custom Live Activity).
+### Widgets (iOS & Android)
+- **Next Prayer Widget** — Computes times locally from `:shared`'s `PrayerCalculator` and includes **Sunrise** in the progression (`Fajr → Sunrise → Dhuhr → Asr → Maghrib → Isha → tomorrow's Fajr`).
+  - **iOS (`WidgetKit`):** Small, Medium, and Lock Screen (`accessoryRectangular`, `accessoryCircular`, `accessoryInline`) with live system countdowns.
+  - **Android (`Jetpack Glance`):** Resizable Home Screen widget (compact & wide daily schedule) refreshing automatically at each prayer/sunrise boundary.
+- **Read Quran Widget** — Shows your last-read Surah (English + Arabic), Ayah/Juz, progress bar, and deep-links straight back to that verse.
+  - **iOS (`WidgetKit`):** Small, Medium, and Lock Screen (`accessoryRectangular`, `accessoryCircular`) with bundled Uthmani font.
+  - **Android (`Jetpack Glance`):** Resizable Home Screen widget (compact & wide with translation preview).
+- **Lock Screen Media Controls** — Handled natively by iOS (`AVQueuePlayer` + `MPNowPlayingInfoCenter`) and Android (`Media3 MediaSessionService` + `ExoPlayer` notification/lock-screen controls).
 
 ## Architecture
 
@@ -48,7 +52,7 @@ islam-app/
 │       │   ├── quran/            # Room 3 schema/DAO, repository, Tajweed parser, QuranViewModel
 │       │   └── audio/            # EveryAyah resolver, Okio cache, reciter settings, QuranAudioViewModel
 │       └── resources/            # Pre-packaged quran.db, Uthmani.ttf, IndoPak.ttf
-├── androidApp/                   # Jetpack Compose + Material 3 + Media3 service
+├── androidApp/                   # Jetpack Compose + Material 3 + Media3 + Glance widgets
 │   └── src/main/kotlin/app/wird/android/
 └── iosApp/                       # SwiftUI + WidgetKit (XcodeGen)
     ├── Shared/                   # Shared App Group models & design tokens

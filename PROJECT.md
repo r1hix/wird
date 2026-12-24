@@ -26,7 +26,7 @@ A local-first, zero-bloat Quran, prayer times, and Qibla app built with **Kotlin
 ### `:androidApp` (Jetpack Compose)
 - **UI:** Jetpack Compose + Material 3 following the same minimalist design tokens.
 - **Audio:** `androidx.media3` (`ExoPlayer` + `MediaSessionService`) for background ayah streaming and lock-screen controls.
-- **Widgets:** `Jetpack Glance` (planned) for Home Screen prayer time widgets.
+- **Widgets:** `Jetpack Glance` for resizable Home Screen **Next Prayer** (including Sunrise) and **Read Quran** widgets with deep links into the app.
 
 ---
 
@@ -55,7 +55,10 @@ islam-app/
 │           ├── QuranScreen.kt        # Surah/Juz/Saved index, Ayah reader, Tajweed & search sheets
 │           ├── AudioUi.kt            # Floating mini player & reciter/cache sheet
 │           ├── AudioController.kt    # MediaController bridge to background service
-│           └── WirdAudioService.kt   # Media3 background playback service
+│           ├── WirdAudioService.kt   # Media3 background playback service
+│           ├── WidgetState.kt        # SharedPreferences store, color tokens & refresh receiver
+│           ├── NextPrayerWidget.kt   # Glance Next Prayer (incl. Sunrise) widget
+│           └── ReadQuranWidget.kt    # Glance Continue Reading widget
 └── iosApp/
     ├── project.yml                   # XcodeGen spec (iosApp + WirdWidgets)
     ├── Shared/
@@ -78,4 +81,4 @@ islam-app/
 - **Prayer Dashboard:** Today's 5 prayers + Sunrise/Tahajjud, live countdown to next prayer, 1-tap switcher for calculation method (Karachi, MWL, ISNA, Umm Al-Qura, Dubai, Egyptian, Jaafri (Twelver) — Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha) and Asr school (Hanafi vs. Shafi'i; Jaafri typically pairs with Shafi'i), plus Qibla compass.
 - **Quran Reader:** Fast Surah/Juz/Saved jump, live toggle between Uthmani and IndoPak Nastaleeq fonts, Tajweed color highlighting, font size slider, toggleable Saheeh International English translation, offline search, and automatic last-read resume.
 - **Ayah Audio:** Tap any ayah to play from that verse onward, auto-scroll active verse, background playback, automatic local caching of streamed Surahs, and automatic **Continue Reading** updates as audio advances.
-- **iOS Widgets:** Home & Lock Screen **Next Prayer** widget (including Sunrise) and **Read Quran** widget. Lock-screen audio controls use iOS's native Now Playing media player.
+- **Widgets (iOS & Android):** Home Screen (and iOS Lock Screen) **Next Prayer** widget (including Sunrise) and **Read Quran** widget. Lock-screen audio controls use each platform's native media player (iOS Now Playing / Android Media3 session notification).
