@@ -1,4 +1,3 @@
-import ActivityKit
 import AVFoundation
 import MediaPlayer
 import Observation
@@ -23,10 +22,6 @@ final class AudioStore {
     private var tracks: [AyahAudioTrack] = []
     private var currentTrackIndex: Int = 0
     private var lastSurah: Surah?
-    private var ayahsByNumber: [Int32: Ayah] = [:]
-    private var activeScript: QuranScript = .uthmani
-    private var liveActivityId: String?
-    private var lastActivityState: WirdAudioActivityAttributes.ContentState?
 
     private var itemObservation: NSKeyValueObservation?
     private var timeControlObservation: NSKeyValueObservation?
@@ -42,27 +37,14 @@ final class AudioStore {
         stateTask = Task { [weak self] in
             for await next in viewModel.uiState {
                 self?.state = next
-                self?.syncLiveActivity(with: next)
             }
         }
         configureAudioObservers()
         configureRemoteCommands()
-        configureLiveActivityBridge()
     }
 
-    func updateScript(_ script: QuranScript) {
-        guard activeScript != script else { return }
-        activeScript = script
-        syncLiveActivity(with: state)
-    }
-
-    func playSurah(_ surah: Surah, startAyah: Int32, ayahs: [Ayah] = []) {
+    func playSurah(_ surah: Surah, startAyah: Int32) {
         lastSurah = surah
-        if !ayahs.isEmpty {
-            ayahsByNumber = Dictionary(uniqueKeysWithValues: ayahs.map { ($0.ayahNumber, $0) })
-        } else if ayahsByNumber.values.first?.surahId != surah.id {
-            ayahsByNumber = [:]
-        }
         let resolved = viewModel.preparePlayback(surah: surah, startAyahNumber: startAyah)
         guard !resolved.isEmpty else { return }
         tracks = resolved
@@ -121,7 +103,6 @@ final class AudioStore {
         tracks = []
         currentTrackIndex = 0
         clearNowPlaying()
-        endLiveActivity()
         viewModel.onStopped()
     }
 
@@ -129,11 +110,7 @@ final class AudioStore {
         guard state.reciter != reciter else { return }
         viewModel.setReciter(reciter: reciter)
         if state.isActive, let surah = lastSurah, surah.id == state.currentSurahId?.int32Value {
-            playSurah(
-                surah,
-                startAyah: state.currentAyahNumber?.int32Value ?? 1,
-                ayahs: Array(ayahsByNumber.values)
-            )
+            playSurah(surah, startAyah: state.currentAyahNumber?.int32Value ?? 1)
         }
     }
 
@@ -355,87 +332,5 @@ final class AudioStore {
 
     private func clearNowPlaying() {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
-    }
-
-    // MARK: - Live Activity & Dynamic Island
-
-    private func configureLiveActivityBridge() {
-        let bridge = WirdAudioActionBridge.shared
-        bridge.onTogglePlayPause = { [weak self] in
-            self?.togglePlayPause()
-        }
-        bridge.onNext = { [weak self] in
-            self?.skipNext()
-        }
-        bridge.onPrevious = { [weak self] in
-            self?.skipPrevious()
-        }
-    }
-
-    private func syncLiveActivity(with playback: AudioPlaybackState) {
-        guard playback.isActive,
-              let surahId = playback.currentSurahId?.int32Value,
-              let ayahNumber = playback.currentAyahNumber?.int32Value
-        else {
-            endLiveActivity()
-            return
-        }
-
-        let currentAyah = ayahsByNumber[ayahNumber]
-        let rawArabic = currentAyah?.textFor(script: activeScript) ?? ""
-        let contentState = WirdAudioActivityAttributes.ContentState(
-            surahId: Int(surahId),
-            surahName: playback.currentSurahName ?? lastSurah?.nameSimple ?? "Surah \(surahId)",
-            surahNameArabic: lastSurah?.nameArabic ?? "",
-            ayahNumber: Int(ayahNumber),
-            totalAyahs: Int(playback.totalAyahs),
-            reciterName: playback.reciter.displayName,
-            arabicText: WirdAudioActivityAttributes.ContentState.truncatedArabic(rawArabic),
-            scriptRaw: activeScript == .indopak ? "indopak" : "uthmani",
-            isPlaying: playback.isPlaying,
-            isBuffering: playback.isBuffering
-        )
-
-        guard contentState != lastActivityState else { return }
-        lastActivityState = contentState
-
-        let content = ActivityContent(state: contentState, staleDate: nil)
-        let targetId = liveActivityId
-        if targetId != nil || !Activity<WirdAudioActivityAttributes>.activities.isEmpty {
-            if targetId == nil {
-                liveActivityId = Activity<WirdAudioActivityAttributes>.activities.first?.id
-            }
-            let resolvedId = liveActivityId
-            Task.detached {
-                let activities = Activity<WirdAudioActivityAttributes>.activities
-                if let active = activities.first(where: { $0.id == resolvedId }) ?? activities.first {
-                    await active.update(content)
-                }
-            }
-        } else if ActivityAuthorizationInfo().areActivitiesEnabled {
-            do {
-                let created = try Activity.request(
-                    attributes: WirdAudioActivityAttributes(),
-                    content: content,
-                    pushType: nil
-                )
-                liveActivityId = created.id
-            } catch {
-                // Live Activities can fail on unsupported devices or when disabled in Settings.
-            }
-        }
-    }
-
-    private func endLiveActivity() {
-        lastActivityState = nil
-        let targetId = liveActivityId
-        liveActivityId = nil
-        Task.detached {
-            let activities = Activity<WirdAudioActivityAttributes>.activities
-            let targets = targetId.map { id in activities.filter { $0.id == id } } ?? activities
-            for activity in targets {
-                await activity.end(nil, dismissalPolicy: .immediate)
-            }
-        }
     }
 }

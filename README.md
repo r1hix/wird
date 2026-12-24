@@ -32,10 +32,10 @@ No accounts. No analytics. No streaks, gamification, or backend servers.
   - **iOS:** `AVQueuePlayer` + `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter`.
 - Advancing audio automatically updates the persisted **Continue Reading** ayah across the app (and the iOS **Read Quran** widget).
 
-### iOS Widgets & Dynamic Island
+### iOS Widgets
 - **Next Prayer Widget** (`WirdNextPrayerWidget`) — Small, Medium, Lock Screen Rectangular/Circular/Inline. Computes times locally from `:shared`'s `PrayerCalculator` and includes **Sunrise** in the progression.
 - **Read Quran Widget** (`WirdReadQuranWidget`) — Small, Medium, Lock Screen Rectangular/Circular. Shows your last-read Surah (English + Arabic in Uthmani font), Ayah/Juz, progress bar, and deep-links straight back to that verse.
-- **Audio Live Activity** (`WirdLiveActivity`) — Spotify-inspired dark media player on the Lock Screen and Dynamic Island with interactive `Previous` / `Play-Pause` / `Next` App Intents and Surah progress bar. **Hold the Dynamic Island** to pop open the **Arabic text** of the currently playing Ayah in your selected script (`Uthmani` or `IndoPak`).
+- **Lock Screen Media Controls** — Handled natively by iOS via `AVQueuePlayer` + `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` (no redundant custom Live Activity).
 
 ## Architecture
 
@@ -50,10 +50,10 @@ islam-app/
 │       └── resources/            # Pre-packaged quran.db, Uthmani.ttf, IndoPak.ttf
 ├── androidApp/                   # Jetpack Compose + Material 3 + Media3 service
 │   └── src/main/kotlin/app/wird/android/
-└── iosApp/                       # SwiftUI + WidgetKit + ActivityKit (XcodeGen)
-    ├── Shared/                   # Shared App Group models, theme tokens, Live Activity attributes & intents
-    ├── iosApp/                   # App views, stores (Prayer/Quran/Audio), AVQueuePlayer, Live Activity sync
-    ├── WirdWidgets/              # NextPrayerWidget, ReadQuranWidget, WirdLiveActivity
+└── iosApp/                       # SwiftUI + WidgetKit (XcodeGen)
+    ├── Shared/                   # Shared App Group models & design tokens
+    ├── iosApp/                   # App views, stores (Prayer/Quran/Audio), AVQueuePlayer
+    ├── WirdWidgets/              # NextPrayerWidget, ReadQuranWidget
     └── project.yml               # XcodeGen project specification
 ```
 

@@ -5,7 +5,7 @@ A local-first, zero-bloat Quran, prayer times, and Qibla app built with **Kotlin
 ## Core Principles
 - **Zero Bloat:** No accounts, streaks, leaderboards, social feeds, or backend servers.
 - **Offline-First:** Astronomical prayer math and the full Quran database run locally on-device with zero network dependency for core features.
-- **Native System Integration:** First-class SwiftUI Lock Screen widgets, Home Screen widgets, Dynamic Island Live Activities, and native media lock-screen controls.
+- **Native System Integration:** First-class SwiftUI Lock Screen widgets, Home Screen widgets, and native media lock-screen controls.
 
 ---
 
@@ -21,7 +21,7 @@ A local-first, zero-bloat Quran, prayer times, and Qibla app built with **Kotlin
 ### `:iosApp` (SwiftUI)
 - **UI:** SwiftUI with dynamic `.ttf` Arabic font switching (`Uthmani` vs. `IndoPak`), Tajweed color spans, and RTL layout handling.
 - **Audio:** `AVQueuePlayer` + `MPNowPlayingInfoCenter` + `MPRemoteCommandCenter` for background ayah playback and lock-screen media controls.
-- **Widgets & Live Activities:** Native `WidgetKit` (Home Screen + Lock Screen **Next Prayer** including Sunrise and **Read Quran** widgets) and `ActivityKit` (Spotify-style Quran audio Live Activity with interactive `AppIntents` controls and hold-to-reveal Arabic Ayah text in the Dynamic Island), linking `:shared` directly and syncing preferences via the `group.app.wird.shared` App Group.
+- **Widgets:** Native `WidgetKit` (Home Screen + Lock Screen **Next Prayer** including Sunrise and **Read Quran** widgets), linking `:shared` directly and syncing preferences via the `group.app.wird.shared` App Group.
 
 ### `:androidApp` (Jetpack Compose)
 - **UI:** Jetpack Compose + Material 3 following the same minimalist design tokens.
@@ -59,17 +59,16 @@ islam-app/
 └── iosApp/
     ├── project.yml                   # XcodeGen spec (iosApp + WirdWidgets)
     ├── Shared/
-    │   └── WirdSharedState.swift     # App Group store, tokens, Live Activity attributes & intents
+    │   └── WirdSharedState.swift     # App Group store & design tokens
     ├── iosApp/
     │   ├── PrayerStore.swift / PrayerView.swift
     │   ├── QuranStore.swift  / QuranView.swift
     │   ├── AudioStore.swift  / AudioMiniPlayerView.swift
     │   └── ContentView.swift / WirdApp.swift
-    └── WirdWidgets/                  # Native WidgetKit + ActivityKit extension
-        ├── WirdWidgetsBundle.swift   # Registers widgets & Live Activity
+    └── WirdWidgets/                  # Native WidgetKit extension
+        ├── WirdWidgetsBundle.swift   # Registers widgets
         ├── NextPrayerWidget.swift    # Home & Lock Screen next prayer/sunrise widget
-        ├── ReadQuranWidget.swift     # Home & Lock Screen Continue Reading widget
-        └── WirdLiveActivity.swift    # Spotify-style audio Live Activity + Dynamic Island Arabic reveal
+        └── ReadQuranWidget.swift     # Home & Lock Screen Continue Reading widget
 ```
 
 ---
@@ -79,4 +78,4 @@ islam-app/
 - **Prayer Dashboard:** Today's 5 prayers + Sunrise/Tahajjud, live countdown to next prayer, 1-tap switcher for calculation method (Karachi, MWL, ISNA, Umm Al-Qura, Dubai, Egyptian, Jaafri (Twelver) — Leva Institute, Qom: 16° Fajr, 4° Maghrib, 14° Isha) and Asr school (Hanafi vs. Shafi'i; Jaafri typically pairs with Shafi'i), plus Qibla compass.
 - **Quran Reader:** Fast Surah/Juz/Saved jump, live toggle between Uthmani and IndoPak Nastaleeq fonts, Tajweed color highlighting, font size slider, toggleable Saheeh International English translation, offline search, and automatic last-read resume.
 - **Ayah Audio:** Tap any ayah to play from that verse onward, auto-scroll active verse, background playback, automatic local caching of streamed Surahs, and automatic **Continue Reading** updates as audio advances.
-- **iOS Widgets & Dynamic Island:** Home & Lock Screen **Next Prayer** widget (including Sunrise), **Read Quran** widget, and Spotify-style audio Live Activity whose expanded Dynamic Island pops open the Arabic text for the currently playing Ayah.
+- **iOS Widgets:** Home & Lock Screen **Next Prayer** widget (including Sunrise) and **Read Quran** widget. Lock-screen audio controls use iOS's native Now Playing media player.

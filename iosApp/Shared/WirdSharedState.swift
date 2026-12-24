@@ -1,5 +1,3 @@
-import ActivityKit
-import AppIntents
 import Foundation
 import Shared
 import SwiftUI
@@ -38,14 +36,6 @@ enum WirdTheme {
     static let primaryText = dynamicColor(light: 0x1C1B18, dark: 0xECE8DF)
     static let secondaryText = dynamicColor(light: 0x6E6A61, dark: 0x9A958C)
     static let accent = dynamicColor(light: 0x2D6A4F, dark: 0x52B788)
-
-    // Spotify-inspired dark media surface matching Wird's dark tokens
-    static let mediaBackground = Color(hex: 0x151513)
-    static let mediaSurface = Color(hex: 0x1F1E1B)
-    static let mediaPrimary = Color(hex: 0xECE8DF)
-    static let mediaSecondary = Color(hex: 0x9A958C)
-    static let mediaAccent = Color(hex: 0x52B788)
-    static let mediaAccentDeep = Color(hex: 0x2D6A4F)
 
     static func quranFont(scriptRaw: String, size: CGFloat) -> Font {
         let name = scriptRaw == "indopak" ? indopakFontName : uthmaniFontName
@@ -208,95 +198,5 @@ struct WidgetQuranSnapshot: Codable, Equatable, Sendable {
     func save() {
         guard let data = try? JSONEncoder().encode(self) else { return }
         WirdAppGroup.defaults.set(data, forKey: Self.key)
-    }
-}
-
-// MARK: - Audio Live Activity Attributes
-
-struct WirdAudioActivityAttributes: ActivityAttributes {
-    struct ContentState: Codable, Hashable, Sendable {
-        var surahId: Int
-        var surahName: String
-        var surahNameArabic: String
-        var ayahNumber: Int
-        var totalAyahs: Int
-        var reciterName: String
-        var arabicText: String
-        var scriptRaw: String
-        var isPlaying: Bool
-        var isBuffering: Bool
-
-        var progress: Double {
-            guard totalAyahs > 0 else { return 0 }
-            return min(max(Double(ayahNumber) / Double(totalAyahs), 0), 1)
-        }
-
-        /// Ensures ActivityKit's 4 KB ContentState JSON limit is never exceeded (e.g. 2:282).
-        static func truncatedArabic(_ text: String, maxUTF8Bytes: Int = 1_800) -> String {
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.utf8.count <= maxUTF8Bytes {
-                return trimmed
-            }
-            var result = ""
-            var byteCount = 0
-            for ch in trimmed {
-                let chBytes = String(ch).utf8.count
-                if byteCount + chBytes > maxUTF8Bytes {
-                    break
-                }
-                result.append(ch)
-                byteCount += chBytes
-            }
-            return result.trimmingCharacters(in: .whitespacesAndNewlines) + " …"
-        }
-    }
-}
-
-// MARK: - Live Activity Transport Intents
-
-@MainActor
-final class WirdAudioActionBridge {
-    static let shared = WirdAudioActionBridge()
-
-    var onTogglePlayPause: (() -> Void)?
-    var onNext: (() -> Void)?
-    var onPrevious: (() -> Void)?
-
-    private init() {}
-}
-
-struct ToggleAudioLiveIntent: AudioPlaybackIntent, LiveActivityIntent {
-    static let title: LocalizedStringResource = "Play or Pause Quran Audio"
-    static let description = IntentDescription("Toggles playback of the current Quran ayah.")
-
-    func perform() async throws -> some IntentResult {
-        await MainActor.run {
-            WirdAudioActionBridge.shared.onTogglePlayPause?()
-        }
-        return .result()
-    }
-}
-
-struct NextAyahLiveIntent: AudioPlaybackIntent, LiveActivityIntent {
-    static let title: LocalizedStringResource = "Next Ayah"
-    static let description = IntentDescription("Skips to the next Quran ayah.")
-
-    func perform() async throws -> some IntentResult {
-        await MainActor.run {
-            WirdAudioActionBridge.shared.onNext?()
-        }
-        return .result()
-    }
-}
-
-struct PreviousAyahLiveIntent: AudioPlaybackIntent, LiveActivityIntent {
-    static let title: LocalizedStringResource = "Previous Ayah"
-    static let description = IntentDescription("Returns to the previous Quran ayah.")
-
-    func perform() async throws -> some IntentResult {
-        await MainActor.run {
-            WirdAudioActionBridge.shared.onPrevious?()
-        }
-        return .result()
     }
 }

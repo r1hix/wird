@@ -33,8 +33,6 @@
 	<string>1</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Wird uses your location once, on request, to calculate local prayer times and the Qibla direction. It never leaves your device.</string>
-	<key>NSSupportsLiveActivities</key>
-	<true/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>Uthmani.ttf</string>

@@ -60,7 +60,7 @@ struct QuranView: View {
                         if audioStore.state.isActive && audioStore.state.currentSurahId?.int32Value == reader.surah.id {
                             audioStore.togglePlayPause()
                         } else {
-                            audioStore.playSurah(reader.surah, startAyah: 1, ayahs: reader.ayahs)
+                            audioStore.playSurah(reader.surah, startAyah: 1)
                         }
                     },
                     onToggleBookmark: store.toggleBookmark,
@@ -72,7 +72,7 @@ struct QuranView: View {
                         {
                             audioStore.togglePlayPause()
                         } else {
-                            audioStore.playSurah(reader.surah, startAyah: ayah.ayahNumber, ayahs: reader.ayahs)
+                            audioStore.playSurah(reader.surah, startAyah: ayah.ayahNumber)
                         }
                     },
                     onAdjacentSurah: store.openAdjacentSurah

@@ -34,10 +34,6 @@ struct ContentView: View {
         }
         .task {
             quranStore.bindAudioIfNeeded(audioStore)
-            audioStore.updateScript(quranStore.state.settings.script)
-        }
-        .onChange(of: quranStore.state.settings.script) { _, newScript in
-            audioStore.updateScript(newScript)
         }
         .onOpenURL { url in
             handleDeepLink(url)
